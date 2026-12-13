@@ -68,7 +68,42 @@ pub fn restore() {
 /// Converts a crossterm key event. `None` for release/repeat events and keys the app does not
 /// model. Applies the Shift-folding rule from `event.rs`.
 pub fn convert_key(ev: ct::KeyEvent) -> Option<Key> {
-    todo!("SWDD-005")
+    use crate::event::{KeyCode, Mods};
+
+    if ev.kind != ct::KeyEventKind::Press {
+        return None;
+    }
+    let ctrl = ev.modifiers.contains(ct::KeyModifiers::CONTROL);
+    let alt = ev.modifiers.contains(ct::KeyModifiers::ALT);
+    let code = match ev.code {
+        // Shift-Tab carries no modifiers in the app's model.
+        ct::KeyCode::BackTab => return Some(Key::new(KeyCode::BackTab)),
+        // Shift is folded into the character by crossterm, so only Ctrl changes it.
+        ct::KeyCode::Char(c) if ctrl => KeyCode::Char(c.to_lowercase().next().unwrap_or(c)),
+        ct::KeyCode::Char(c) => KeyCode::Char(c),
+        ct::KeyCode::Enter => KeyCode::Enter,
+        ct::KeyCode::Esc => KeyCode::Esc,
+        ct::KeyCode::Backspace => KeyCode::Backspace,
+        ct::KeyCode::Delete => KeyCode::Delete,
+        ct::KeyCode::Tab => KeyCode::Tab,
+        ct::KeyCode::Up => KeyCode::Up,
+        ct::KeyCode::Down => KeyCode::Down,
+        ct::KeyCode::Left => KeyCode::Left,
+        ct::KeyCode::Right => KeyCode::Right,
+        ct::KeyCode::Home => KeyCode::Home,
+        ct::KeyCode::End => KeyCode::End,
+        ct::KeyCode::PageUp => KeyCode::PageUp,
+        ct::KeyCode::PageDown => KeyCode::PageDown,
+        _ => return None,
+    };
+    Some(Key {
+        code,
+        mods: Mods {
+            ctrl,
+            alt,
+            shift: false,
+        },
+    })
 }
 
 #[cfg(test)]
@@ -78,7 +113,18 @@ mod tests {
     use ct::{KeyCode as C, KeyEvent, KeyEventKind, KeyModifiers as M};
 
     #[test]
-    #[ignore = "SWDD-005: not implemented"]
+    fn key_conversion_lowercases_ctrl_chars() {
+        assert_eq!(
+            convert_key(KeyEvent::new(C::Char('R'), M::CONTROL | M::SHIFT)),
+            Some(Key::ctrl('r'))
+        );
+        assert_eq!(
+            convert_key(KeyEvent::new(C::Left, M::ALT)),
+            Some(Key::alt(KeyCode::Left))
+        );
+    }
+
+    #[test]
     fn key_conversion() {
         assert_eq!(convert_key(KeyEvent::new(C::Char('a'), M::NONE)), Some(Key::char('a')));
         assert_eq!(convert_key(KeyEvent::new(C::Char('J'), M::SHIFT)), Some(Key::char('J')));
