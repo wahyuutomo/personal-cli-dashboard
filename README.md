@@ -2,9 +2,9 @@
 
 A productivity dashboard for your terminal, written in Rust. It shows your todos, calendar and notes on one keyboard-driven screen, built from **replaceable widgets** whose layout and sizes you set in a config file.
 
-> **Status: in development.** The specs are complete and the crate is a compiling skeleton. Most function bodies are still `todo!()`, so the app does not run yet. Progress is tracked in [`WORK_PACKAGES.md`](WORK_PACKAGES.md).
+> **Status: V1 implemented, not yet released.** Todos, calendar and notes all work, along with the configurable layout. See [`WORK_PACKAGES.md`](WORK_PACKAGES.md) for how it was built.
 
-## Planned for V1
+## Features (V1)
 
 - **Todos:** add, edit, complete, reorder and delete tasks. Optional due dates (`due:2026-12-20`, `due:today`, `due:tomorrow`), with overdue tasks in red and tasks due today in yellow. Stored as a plain Markdown checklist.
 - **Calendar:** a month view that marks days with todos due, plus an agenda for the selected day.
@@ -21,8 +21,7 @@ Requires a recent stable Rust toolchain (edition 2024).
 
 ```sh
 cargo build
-cargo test                        # tests for implemented code
-cargo test -- --include-ignored   # also the tests for not-yet-implemented code
+cargo test
 cargo run -- --config /path/to/config.toml
 ```
 

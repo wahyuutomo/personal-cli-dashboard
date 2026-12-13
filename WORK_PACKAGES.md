@@ -12,11 +12,11 @@ Rule of thumb: use **Haiku** when the design spells out the behaviour and the te
 | B | Config parsing | `src/config/` | SWDD-004 | M | **Sonnet** | Getting line numbers from toml spans, and collecting every error without stopping, needs knowledge of the toml crate and judgement | merged (c26ba71) |
 | C | Layout engine | `src/layout.rs` | SWDD-003 | S | **Haiku** | A pure algorithm described step by step, with exact test cases | merged (f3a7127) |
 | D | Input & UI components | `src/app/focus.rs`, `src/ui/`, `terminal::convert_key` | SWDD-005 | M | **Haiku** | Each function is small and fully specified. Text-input drawing is the only fiddly part, and it has a test | merged (656271b) |
-| E | Todos widget | `src/widgets/todos/` | SWDD-008 | L | **Sonnet** | A modal state machine, saving and reloading, and keeping selections stable. The byte-exact file round trip is unforgiving | todo |
-| F | Calendar widget | `src/widgets/calendar/` | SWDD-009 | M | **Haiku** | The date logic is pure, with test cases. Drawing is a fixed grid with listed styles. The calendar stores no data | todo |
-| G | Notes widget | `src/widgets/notes/` | SWDD-010 | L | **Sonnet** | File system edge cases (renames that only change case, trash, partial UTF-8), the editor hand-off and the most UI states | todo |
-| H | Runtime: event loop & terminal | `src/app/mod.rs`, `src/terminal.rs`, `src/main.rs` | SWDD-006 | L | **Sonnet** | Terminal restore on every exit, signals, the panic hook, reloads and running external programs. A mistake here leaves the user's terminal broken | todo |
-| I | Integration & review | whole crate | SWDD-001 | – | **Main session (Opus)** | Joins the work packages together, runs the full suite, removes the skeleton's `allow`s, tries the app by hand. It reviews the code; it doesn't write packages | todo |
+| E | Todos widget | `src/widgets/todos/` | SWDD-008 | L | **Sonnet** | A modal state machine, saving and reloading, and keeping selections stable. The byte-exact file round trip is unforgiving | merged (0f53412) |
+| F | Calendar widget | `src/widgets/calendar/` | SWDD-009 | M | **Haiku** | The date logic is pure, with test cases. Drawing is a fixed grid with listed styles. The calendar stores no data | merged (1aa4644) |
+| G | Notes widget | `src/widgets/notes/` | SWDD-010 | L | **Sonnet** | File system edge cases (renames that only change case, trash, partial UTF-8), the editor hand-off and the most UI states | merged (198d0e3) |
+| H | Runtime: event loop & terminal | `src/app/mod.rs`, `src/terminal.rs`, `src/main.rs` | SWDD-006 | L | **Sonnet** | Terminal restore on every exit, signals, the panic hook, reloads and running external programs. A mistake here leaves the user's terminal broken | merged (f25035f) |
+| I | Integration & review | whole crate | SWDD-001 | – | **Main session (Opus)** | Joins the work packages together, runs the full suite, removes the skeleton's `allow`s, tries the app by hand. It reviews the code; it doesn't write packages | done |
 
 **Split:** 4 packages on Haiku (A, C, D, F) and 4 on Sonnet (B, E, G, H).
 

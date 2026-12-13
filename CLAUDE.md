@@ -4,15 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-A Rust terminal productivity dashboard for Linux and macOS (`specs/01-solution/SOL-001.md`). The crate is currently a **skeleton**: shared contracts are written, and most function bodies are `todo!("SWDD-nnn")`, to be filled in by the work packages in SWDD-001. Work happens on the `dev` branch; `main` takes merges from `dev`.
+A Rust terminal productivity dashboard for Linux and macOS (`specs/01-solution/SOL-001.md`). V1 is implemented: every work package in SWDD-001 is merged, and there is no `todo!()` left. Work happens on the `dev` branch; `main` takes merges from `dev`.
 
 ## Commands
 
 ```sh
 cargo build
-cargo test                                   # implemented tests; unimplemented ones are #[ignore]d
-cargo test -- --include-ignored              # everything, including not-yet-implemented work
-cargo test layout::tests::split_vectors -- --include-ignored   # one test
+cargo test
+cargo test layout::tests::split_vectors      # one test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check                            # rustfmt.toml: max_width = 120
 cargo run -- --config /path/to/config.toml
@@ -26,8 +25,8 @@ Library crate (`src/lib.rs`) plus a thin `src/main.rs`. **SWDD-001 (`specs/07-so
     - `src/event.rs`: own `Key` type. Shift is folded into `Char`, so no crossterm types outside `terminal.rs`.
     - `src/widget/`: the `Widget` trait, `Ctx`, `KeyOutcome`/`Action`, and the `Registry`.
     - `src/data.rs`: `SharedData`/`DatedItem`.
-    - Also every public signature already present in the skeleton.
-- Each `todo!()` names the SWDD that specifies it. The tests next to the code hold spec test vectors: remove `#[ignore]` when you implement a module, and never change expected values to make a test pass.
+    - Also the public signatures of the other modules (see SWDD-001).
+- The tests next to the code hold spec test vectors from the SWDDs. Never change an expected value to make a test pass; change the SWDD first if the spec is wrong.
 - **Widgets:**
     - read time only through `Ctx::now()/today()`;
     - resolve paths through `Ctx::storage()`;
@@ -36,7 +35,6 @@ Library crate (`src/lib.rs`) plus a thin `src/main.rs`. **SWDD-001 (`specs/07-so
 - **The core, not the widget,** draws each widget's border and title and handles the "too small" notice. `draw` receives the inner area.
 - **Pure logic is separated from I/O so it can be unit-tested:** layout, config parsing, the todo model, calendar dates, note-title checks and the editor command.
 - **New widget type:** add `src/widgets/<name>/mod.rs` with `construct`, plus one line in `Registry::builtin`.
-- The skeleton has `#![allow(dead_code, unused_variables, unused_imports)]` in `lib.rs`. Remove it when all work packages are done.
 
 ## Specs: Sara knowledge tree
 
