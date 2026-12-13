@@ -1,0 +1,19 @@
+# SARA configuration (https://github.com/cledouarec/sara)
+
+[repositories]
+# Directories scanned for Markdown documents.
+paths = ["./specs"]
+
+[validation]
+# true = orphan items are errors instead of warnings.
+strict_mode = false
+# Extra frontmatter fields to allow.
+allowed_custom_fields = []
+
+[output]
+colors = true
+emojis = true
+
+[templates]
+# Custom templates (glob patterns) overriding the built-in ones.
+paths = []
