@@ -6,7 +6,9 @@
 
 use std::fmt;
 
-use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta};
+
+use super::schedule::truncate_to_minute;
 
 /// A due date (a deadline) or a due date and time (a reminder). SWDD-011.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -22,7 +24,11 @@ impl Due {
 
     /// Seconds and smaller are dropped.
     pub fn at(dt: NaiveDateTime) -> Self {
-        todo!("WP-J")
+        let dt = truncate_to_minute(dt);
+        Self {
+            date: dt.date(),
+            time: Some(dt.time()),
+        }
     }
 
     pub fn datetime(&self) -> Option<NaiveDateTime> {
@@ -49,7 +55,17 @@ pub enum EntryError {
 
 impl fmt::Display for EntryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        todo!("WP-J")
+        match self {
+            Self::BadDue(t) => write!(
+                f,
+                "Invalid {t}: use due:today, due:tomorrow@9:30, due:2026-12-24, due:18:00 or due:+15m"
+            ),
+            Self::UnknownRepeat(t) => write!(
+                f,
+                "Unknown {t}: use every:day, every:weekday, every:week, every:month or every:year"
+            ),
+            Self::RepeatWithoutDue => write!(f, "every: needs a due: date"),
+        }
     }
 }
 
@@ -205,35 +221,218 @@ pub fn write(file: &TodoFile) -> String {
     out
 }
 
+/// Byte ranges of the whitespace-separated tokens of `text`.
+fn token_spans(text: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut start = None;
+    for (i, c) in text.char_indices() {
+        match (c.is_whitespace(), start) {
+            (false, None) => start = Some(i),
+            (true, Some(s)) => {
+                spans.push((s, i));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        spans.push((s, text.len()));
+    }
+    spans
+}
+
+/// True when `s` has the length of `shape` and its ASCII punctuation, where `#` is a digit.
+fn has_shape(s: &str, shape: &str) -> bool {
+    s.len() == shape.len()
+        && s.bytes()
+            .zip(shape.bytes())
+            .all(|(b, p)| if p == b'#' { b.is_ascii_digit() } else { b == p })
+}
+
+/// Strictly `YYYY-MM-DD`.
+fn parse_date(s: &str) -> Option<NaiveDate> {
+    if has_shape(s, "####-##-##") {
+        NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()
+    } else {
+        None
+    }
+}
+
+/// A `due:` value: exactly `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`.
+fn parse_due_value(value: &str) -> Option<Due> {
+    if has_shape(value, "####-##-##T##:##") {
+        let date = parse_date(value.get(..10)?)?;
+        let time = NaiveTime::parse_from_str(value.get(11..)?, "%H:%M").ok()?;
+        Some(Due { date, time: Some(time) })
+    } else {
+        parse_date(value).map(Due::date)
+    }
+}
+
+fn parse_due_token(token: &str) -> Option<Due> {
+    token.strip_prefix("due:").and_then(parse_due_value)
+}
+
+fn repeat_word(word: &str) -> Option<Repeat> {
+    match word {
+        "day" => Some(Repeat::Day),
+        "weekday" => Some(Repeat::Weekday),
+        "week" => Some(Repeat::Week),
+        "month" => Some(Repeat::Month),
+        "year" => Some(Repeat::Year),
+        _ => None,
+    }
+}
+
+fn parse_repeat_token(token: &str) -> Option<Repeat> {
+    token.strip_prefix("every:").and_then(repeat_word)
+}
+
 /// The first `due:` token whose value is `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`. SWDD-011.
 pub fn parse_due(text: &str) -> Option<Due> {
-    todo!("WP-J")
+    token_spans(text)
+        .into_iter()
+        .find_map(|(s, e)| parse_due_token(&text[s..e]))
 }
 
 /// The first exact `every:day|weekday|week|month|year` token.
 pub fn parse_repeat(text: &str) -> Option<Repeat> {
-    todo!("WP-J")
+    token_spans(text)
+        .into_iter()
+        .find_map(|(s, e)| parse_repeat_token(&text[s..e]))
 }
 
 /// `due:2026-12-20` or `due:2026-12-20T09:30`.
 pub fn format_due(due: Due) -> String {
-    todo!("WP-J")
+    let date = due.date.format("%Y-%m-%d");
+    match due.time {
+        Some(time) => format!("due:{date}T{}", time.format("%H:%M")),
+        None => format!("due:{date}"),
+    }
 }
 
 /// Replaces the token `parse_due` picks (or appends one), keeping all other spacing.
 pub fn replace_due(text: &str, due: Due) -> String {
-    todo!("WP-J")
+    let new = format_due(due);
+    match token_spans(text)
+        .into_iter()
+        .find(|&(s, e)| parse_due_token(&text[s..e]).is_some())
+    {
+        Some((s, e)) => format!("{}{new}{}", &text[..s], &text[e..]),
+        None => format!("{text} {new}"),
+    }
 }
 
 /// Tokens not starting with `due:` or `every:`, joined with single spaces.
 pub fn display_text(text: &str) -> String {
-    todo!("WP-J")
+    text.split_whitespace()
+        .filter(|t| !t.starts_with("due:") && !t.starts_with("every:"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// For text typed by the user: expands every `due:` shortcut to the full form and checks
 /// `every:` tokens (SWDD-011, *Entry*).
 pub fn expand_due_shortcuts(text: &str, now: NaiveDateTime) -> Result<String, EntryError> {
-    todo!("WP-J")
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    let mut has_due = false;
+    let mut valid_repeat = false;
+    let mut unknown_repeat: Option<String> = None;
+    for (s, e) in token_spans(text) {
+        let token = &text[s..e];
+        out.push_str(&text[last..s]);
+        last = e;
+        if let Some(value) = token.strip_prefix("due:") {
+            has_due = true;
+            let due = expand_value(value, now).ok_or_else(|| EntryError::BadDue(token.to_string()))?;
+            out.push_str(&format_due(due));
+            continue;
+        }
+        if token.starts_with("every:") {
+            if parse_repeat_token(token).is_some() {
+                valid_repeat = true;
+            } else if unknown_repeat.is_none() {
+                unknown_repeat = Some(token.to_string());
+            }
+        }
+        out.push_str(token);
+    }
+    out.push_str(&text[last..]);
+    if let Some(token) = unknown_repeat {
+        return Err(EntryError::UnknownRepeat(token));
+    }
+    if valid_repeat && !has_due {
+        return Err(EntryError::RepeatWithoutDue);
+    }
+    Ok(out)
+}
+
+/// One `due:` value, expanded (SWDD-011, *Entry*). `None` when it is not a valid shortcut.
+fn expand_value(value: &str, now: NaiveDateTime) -> Option<Due> {
+    let today = now.date();
+    if let Some(due) = parse_due_value(value) {
+        return Some(due);
+    }
+    if let Some((day, time)) = value.split_once('@') {
+        return Some(Due {
+            date: day_word(day, today)?,
+            time: Some(clock(time)?),
+        });
+    }
+    if let Some(amount) = value.strip_prefix('+') {
+        return relative(amount, now);
+    }
+    if let Some(date) = day_word(value, today) {
+        return Some(Due::date(date));
+    }
+    let time = clock(value)?;
+    let date = if today.and_time(time) > now {
+        today
+    } else {
+        today.checked_add_days(Days::new(1))?
+    };
+    Some(Due { date, time: Some(time) })
+}
+
+/// `today`, `tomorrow` or `YYYY-MM-DD`.
+fn day_word(word: &str, today: NaiveDate) -> Option<NaiveDate> {
+    match word {
+        "today" => Some(today),
+        "tomorrow" => today.checked_add_days(Days::new(1)),
+        _ => parse_date(word),
+    }
+}
+
+/// `H:MM` or `HH:MM`: hour 0–23, minute 00–59.
+fn clock(s: &str) -> Option<NaiveTime> {
+    let (h, m) = s.split_once(':')?;
+    let all_digits = |p: &str| p.bytes().all(|b| b.is_ascii_digit());
+    if !(1..=2).contains(&h.len()) || !all_digits(h) || m.len() != 2 || !all_digits(m) {
+        return None;
+    }
+    NaiveTime::from_hms_opt(h.parse().ok()?, m.parse().ok()?, 0)
+}
+
+/// `N` followed by `m`, `h` or `d` (the `+` is already removed). Minutes and hours are
+/// counted from `now` truncated to the minute; days from today.
+fn relative(amount: &str, now: NaiveDateTime) -> Option<Due> {
+    let unit = amount.chars().last()?;
+    let digits = amount.strip_suffix(unit)?;
+    if !(1..=5).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n: i64 = digits.parse().ok()?;
+    if n < 1 {
+        return None;
+    }
+    let base = truncate_to_minute(now);
+    match unit {
+        'm' => Some(Due::at(base.checked_add_signed(TimeDelta::try_minutes(n)?)?)),
+        'h' => Some(Due::at(base.checked_add_signed(TimeDelta::try_hours(n)?)?)),
+        'd' => Some(Due::date(now.date().checked_add_days(Days::new(n.unsigned_abs()))?)),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -254,7 +453,6 @@ mod tests {
     const SAMPLE: &str = "# Work\n- [ ] Write spec due:2026-12-15\n- [x] Set up Rust project\n\n* [X] Caps\n  - [ ] indented\n- [ ]nospace\n-  [ ] two spaces\n";
 
     #[test]
-    #[ignore = "WP-J: update to SWDD-011"]
     fn parse_sample() {
         let f = parse(SAMPLE);
         assert_eq!(f.lines.len(), 8);
@@ -275,7 +473,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "WP-J: update to SWDD-011"]
     fn round_trips_byte_for_byte() {
         for s in [
             SAMPLE,
@@ -291,7 +488,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "WP-J: update to SWDD-011"]
     fn changed_tasks_are_canonical() {
         let mut f = parse("* [X] Caps\r\n");
         if let Line::Task(t) = &mut f.lines[0] {
@@ -302,7 +498,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "WP-J: update to SWDD-011"]
     fn new_task_parses_due() {
         let t = Task::new("Pay rent due:2026-12-01");
         assert_eq!(
@@ -315,7 +510,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "WP-J: update to SWDD-011"]
     fn due_parsing() {
         assert_eq!(parse_due("a due:2026-02-29"), None); // 2026 is not a leap year
         assert_eq!(parse_due("a due:2028-02-29"), Some(Due::date(d(2028, 2, 29))));
@@ -329,7 +523,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "WP-J: update to SWDD-011"]
     fn due_shortcuts() {
         let today = d(2026, 12, 13).and_hms_opt(12, 0, 30).unwrap();
         assert_eq!(
@@ -356,6 +549,177 @@ mod tests {
         assert_eq!(
             expand_due_shortcuts("x due:soon", today),
             Err(EntryError::BadDue("due:soon".into()))
+        );
+    }
+
+    fn dt(y: i32, m: u32, day: u32, h: u32, min: u32, s: u32) -> NaiveDateTime {
+        d(y, m, day).and_hms_opt(h, min, s).unwrap()
+    }
+
+    fn timed(y: i32, m: u32, day: u32, h: u32, min: u32) -> Due {
+        Due::at(dt(y, m, day, h, min, 0))
+    }
+
+    #[test]
+    fn parse_due_table() {
+        assert_eq!(parse_due("a due:2026-02-29"), None);
+        assert_eq!(parse_due("a due:2028-02-29"), Some(Due::date(d(2028, 2, 29))));
+        assert_eq!(
+            parse_due("due:2026-12-01 due:2026-12-02"),
+            Some(Due::date(d(2026, 12, 1)))
+        );
+        assert_eq!(parse_due("due:bad due:2026-12-02"), Some(Due::date(d(2026, 12, 2))));
+        assert_eq!(parse_due("x due:2026-12-14T09:30"), Some(timed(2026, 12, 14, 9, 30)));
+        assert_eq!(parse_due("x due:2026-12-14T9:30"), None);
+        assert_eq!(parse_due("x due:2026-12-14T24:00"), None);
+        assert_eq!(parse_due("overdue:2026-12-01"), None);
+        assert_eq!(parse_due("no date"), None);
+    }
+
+    #[test]
+    fn parse_repeat_words() {
+        assert_eq!(parse_repeat("x due:2026-12-01 every:day"), Some(Repeat::Day));
+        assert_eq!(parse_repeat("every:weekday"), Some(Repeat::Weekday));
+        assert_eq!(parse_repeat("every:week"), Some(Repeat::Week));
+        assert_eq!(parse_repeat("every:month"), Some(Repeat::Month));
+        assert_eq!(parse_repeat("every:year"), Some(Repeat::Year));
+        assert_eq!(parse_repeat("every:fortnight"), None);
+        assert_eq!(parse_repeat("every:"), None);
+        assert_eq!(parse_repeat("xevery:week"), None);
+    }
+
+    #[test]
+    fn format_due_forms() {
+        assert_eq!(format_due(Due::date(d(2026, 12, 20))), "due:2026-12-20");
+        assert_eq!(format_due(timed(2026, 12, 20, 9, 30)), "due:2026-12-20T09:30");
+    }
+
+    #[test]
+    fn replace_due_table() {
+        assert_eq!(
+            replace_due("Pay  due:2026-12-01 every:month", Due::date(d(2027, 1, 1))),
+            "Pay  due:2027-01-01 every:month"
+        );
+        assert_eq!(
+            replace_due("Tea", timed(2026, 12, 13, 12, 10)),
+            "Tea due:2026-12-13T12:10"
+        );
+        assert_eq!(
+            replace_due("Tea due:2026-12-13T12:10 every:week", Due::date(d(2026, 12, 14))),
+            "Tea due:2026-12-14 every:week"
+        );
+    }
+
+    #[test]
+    fn display_text_table() {
+        assert_eq!(
+            display_text("Call  the dentist due:2026-12-14T09:30 every:week"),
+            "Call the dentist"
+        );
+        assert_eq!(display_text("due:2026-12-01"), "");
+    }
+
+    #[test]
+    fn expand_due_shortcuts_table() {
+        let now = dt(2026, 12, 13, 12, 0, 30);
+        let ok = |text: &str| expand_due_shortcuts(text, now);
+        let cases = [
+            ("Pay due:today", "Pay due:2026-12-13"),
+            ("due:tomorrow Pay", "due:2026-12-14 Pay"),
+            ("x due:2026-12-20", "x due:2026-12-20"),
+            ("Call due:tomorrow@9:30", "Call due:2026-12-14T09:30"),
+            ("x due:2026-12-24@18:00", "x due:2026-12-24T18:00"),
+            ("x due:2026-12-24T18:00", "x due:2026-12-24T18:00"),
+            ("x due:9:30", "x due:2026-12-14T09:30"),
+            ("x due:18:00", "x due:2026-12-13T18:00"),
+            ("x due:12:00", "x due:2026-12-14T12:00"),
+            ("Tea due:+15m", "Tea due:2026-12-13T12:15"),
+            ("x due:+2h", "x due:2026-12-13T14:00"),
+            ("x due:+3d", "x due:2026-12-16"),
+            ("a  due:today   b", "a  due:2026-12-13   b"),
+            ("x due:today every:week", "x due:2026-12-13 every:week"),
+            ("no date", "no date"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(ok(input), Ok(expected.to_string()), "input {input:?}");
+        }
+        assert_eq!(
+            expand_due_shortcuts("Party due:tomorrow", dt(2026, 12, 31, 8, 0, 0)),
+            Ok("Party due:2027-01-01".into())
+        );
+    }
+
+    #[test]
+    fn expand_due_shortcuts_errors() {
+        let now = dt(2026, 12, 13, 12, 0, 30);
+        for token in [
+            "due:2026-13-01",
+            "due:soon",
+            "due:2026-02-30",
+            "due:tomorrow@25:00",
+            "due:+0m",
+            "due:9:5",
+        ] {
+            let text = format!("x {token}");
+            assert_eq!(
+                expand_due_shortcuts(&text, now),
+                Err(EntryError::BadDue(token.to_string())),
+                "input {text:?}"
+            );
+        }
+        assert_eq!(
+            expand_due_shortcuts("x due:today every:fortnight", now),
+            Err(EntryError::UnknownRepeat("every:fortnight".into()))
+        );
+        assert_eq!(
+            expand_due_shortcuts("x every:week", now),
+            Err(EntryError::RepeatWithoutDue)
+        );
+    }
+
+    #[test]
+    fn entry_error_messages() {
+        assert_eq!(
+            EntryError::BadDue("due:soon".into()).to_string(),
+            "Invalid due:soon: use due:today, due:tomorrow@9:30, due:2026-12-24, due:18:00 or due:+15m"
+        );
+        assert_eq!(
+            EntryError::UnknownRepeat("every:fortnight".into()).to_string(),
+            "Unknown every:fortnight: use every:day, every:weekday, every:week, every:month or every:year"
+        );
+        assert_eq!(EntryError::RepeatWithoutDue.to_string(), "every: needs a due: date");
+    }
+
+    #[test]
+    fn round_trips_timed_and_repeating_tasks() {
+        let s = "- [ ] Stand-up due:2026-12-13T09:00 every:day\n\
+                 - [x] Rent due:2026-12-01 every:month\n\
+                 * [ ] Bins due:2026-12-15T18:30 every:week   \n\
+                 Notes between\n\
+                 - [ ] Plain\n";
+        let mut f = parse(s);
+        assert_eq!(write(&f), s);
+
+        let Line::Task(stand_up) = &f.lines[0] else {
+            panic!("expected task")
+        };
+        assert_eq!(stand_up.due, Some(timed(2026, 12, 13, 9, 0)));
+        assert_eq!(stand_up.repeat, Some(Repeat::Day));
+
+        // Changing a timed task writes it canonically; the others keep their lines.
+        let Line::Task(rent) = &mut f.lines[1] else {
+            panic!("expected task")
+        };
+        let text = replace_due(&rent.text, timed(2026, 12, 1, 10, 0));
+        rent.set_text(text);
+        assert_eq!(rent.due, Some(timed(2026, 12, 1, 10, 0)));
+        assert_eq!(
+            write(&f),
+            "- [ ] Stand-up due:2026-12-13T09:00 every:day\n\
+             - [x] Rent due:2026-12-01T10:00 every:month\n\
+             * [ ] Bins due:2026-12-15T18:30 every:week   \n\
+             Notes between\n\
+             - [ ] Plain\n"
         );
     }
 }
