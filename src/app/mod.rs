@@ -185,8 +185,15 @@ impl App {
         }
     }
 
+    /// Rows at the top of the screen taken by the config error banner (0 or 1).
+    fn banner_rows(&self) -> u16 {
+        u16::from(!self.banner.is_empty())
+    }
+
+    /// The layout fills the screen below the banner, so the banner never hides widget titles.
     fn recompute_placements(&mut self) {
-        let area = Rect::new(0, 0, self.size.0, self.size.1);
+        let rows = self.banner_rows().min(self.size.1);
+        let area = Rect::new(0, rows, self.size.0, self.size.1 - rows);
         self.placements = layout::compute(&self.config.layout, area);
     }
 
@@ -197,7 +204,7 @@ impl App {
 
     fn too_small(&self) -> bool {
         let need = self.required();
-        self.size.0 < need.width || self.size.1 < need.height
+        self.size.0 < need.width || self.size.1 < need.height.saturating_add(self.banner_rows())
     }
 
     /// Handles one event. Returns an `Action` for the loop to carry out (a widget asked for it).
@@ -268,7 +275,10 @@ impl App {
             GlobalAction::Quit => self.quit = true,
             GlobalAction::Reload => self.reload(now),
             GlobalAction::ToggleHelp => self.help_open = !self.help_open,
-            GlobalAction::DismissBanner => self.banner.clear(),
+            GlobalAction::DismissBanner => {
+                self.banner.clear();
+                self.recompute_placements();
+            }
             GlobalAction::FocusNext if n > 0 => self.focus = (self.focus + 1) % n,
             GlobalAction::FocusPrev if n > 0 => self.focus = (self.focus + n - 1) % n,
             GlobalAction::Focus(dir) => {
@@ -284,7 +294,10 @@ impl App {
     /// Ctrl-R: all or nothing (SWDD-006).
     fn reload(&mut self, now: NaiveDateTime) {
         match load_and_build(&self.registry, &self.config_path) {
-            Err(errors) => self.banner = errors,
+            Err(errors) => {
+                self.banner = errors;
+                self.recompute_placements();
+            }
             Ok((config, widgets)) => {
                 self.data.clear();
                 self.config = config;
@@ -783,6 +796,50 @@ mod tests {
         key(&mut f.app, Key::new(KeyCode::Esc));
         assert!(f.app.banner.is_empty());
         assert!(!draw(&mut f.app, 100, 30).contains("Config error"));
+    }
+
+    #[test]
+    fn banner_pushes_layout_down_and_back() {
+        let mut f = fixture();
+        draw(&mut f.app, 100, 30);
+        assert_eq!(f.app.placements[0].area, Rect::new(0, 0, 40, 30));
+        std::fs::write(&f.config, "[layout\nbroken").unwrap();
+        key(&mut f.app, Key::ctrl('r'));
+        let text = draw(&mut f.app, 100, 30);
+        assert_eq!(f.app.placements[0].area, Rect::new(0, 1, 40, 29));
+        let rows: Vec<&str> = text.lines().collect();
+        assert!(rows[0].starts_with("Config error: "), "{text}");
+        assert!(
+            rows[1].contains("Todos") && rows[1].contains("Calendar"),
+            "titles hidden: {text}"
+        );
+        key(&mut f.app, Key::new(KeyCode::Esc));
+        assert_eq!(f.app.placements[0].area, Rect::new(0, 0, 40, 30));
+        assert!(draw(&mut f.app, 100, 30).lines().next().unwrap().contains("Todos"));
+    }
+
+    #[test]
+    fn banner_row_counts_towards_required_size() {
+        let text = "[layout]\nwidget = \"weather\"\n";
+        let mut f = fixture_with(Some(text), (100, 30));
+        assert!(!f.app.banner.is_empty());
+        let need = f.app.required();
+        f.app.handle_event(
+            AppEvent::Resize {
+                width: need.width,
+                height: need.height,
+            },
+            now(),
+        );
+        assert!(f.app.too_small(), "banner row must be counted");
+        f.app.handle_event(
+            AppEvent::Resize {
+                width: need.width,
+                height: need.height + 1,
+            },
+            now(),
+        );
+        assert!(!f.app.too_small());
     }
 
     #[test]
