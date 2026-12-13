@@ -5,6 +5,7 @@ name: "Widget framework"
 description: "Widget framework"
 platform: "Rust binary (Linux, macOS)"
 satisfies:
+  - "SYSREQ-072"
   - "SYSREQ-006"
   - "SYSREQ-020"
   - "SYSREQ-021"
@@ -25,6 +26,7 @@ Defines what a widget is and how widget types are found by name.
 | `tick(now, ctx)` | Called every second, e.g. to check files for outside changes or to notice that the date changed |
 | `min_size` | Smallest usable width and height |
 | `key_help` | Key bindings listed in the help overlay |
+| `attention` | How many things need the user now (e.g. due timed todos). Optional, 0 by default. The core draws the border red while it is above zero (SYSARCH-002) |
 
 - `ctx` gives the widget access to the shared data store (SYSARCH-008), storage (SYSARCH-009) and the current time. Widgets never touch the terminal or the config file.
 - **Registry:** a table from type name (`"todos"`, `"calendar"`, `"notes"`) to a constructor. The constructor takes the instance's options table and returns a widget or an options error. A new widget type is one module plus one line in the registry.

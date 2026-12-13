@@ -19,6 +19,8 @@ satisfies:
   - "SWREQ-013"
   - "SWREQ-014"
   - "SWREQ-015"
+  - "SWREQ-016"
+  - "SWREQ-017"
 ---
 
 # Crate structure and work packages
@@ -40,6 +42,9 @@ One crate, `cli-dashboard`: a library (`src/lib.rs`) plus a thin binary (`src/ma
 | `widgets/calendar/` | SWDD-009 | WP-F | `todo!()` |
 | `widgets/notes/` | SWDD-010 | WP-G | `todo!()` |
 | `app/mod.rs`, `terminal.rs` (except `convert_key`) | SWDD-006 | WP-H | `todo!()` |
+| v0.2: `widgets/todos/model.rs` (due times), `widgets/todos/schedule.rs` | SWDD-011 | WP-J | `todo!()` |
+| v0.2: `app/mod.rs` attention border only | SWDD-006 | WP-K | `todo!()` |
+| v0.2: `widgets/todos/mod.rs` (views, snooze, repeat) | SWDD-008 | WP-L | `todo!()` |
 
 Model assignments, status and the instructions given to each agent are in `WORK_PACKAGES.md` at the repo root.
 
@@ -47,6 +52,7 @@ Model assignments, status and the instructions given to each agent are in `WORK_
 
 - **Wave 1 (parallel):** WP-A, WP-B, WP-C, WP-D. None depends on another.
 - **Wave 2 (parallel):** WP-E, WP-F, WP-G, WP-H. The widgets need `ui/` (WP-D) and `storage` (WP-A). WP-H needs all of wave 1.
+- **v0.2 (scheduled todos):** the main session first adds `Widget::attention()` and the `schedule.rs` skeleton. Wave R1 runs WP-J and WP-K in parallel; wave R2 runs WP-L, which needs WP-J.
 - **Integration:** run the whole test suite, try the binary by hand on Linux and macOS, and check against the scenarios (SCEN-001 to SCEN-025).
 
 ## Rules for every work package

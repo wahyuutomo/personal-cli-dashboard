@@ -60,3 +60,28 @@ Reply with: what you implemented, any deviations, and anything you were unsure a
 - [ ] The extra tests listed in its SWDD are written
 - [ ] `cargo test`, `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check` pass
 - [ ] Reviewed by the main session and merged
+
+---
+
+# Work packages: scheduled todos and reminders (v0.2)
+
+Reminders are todos with a due time, not a separate widget. Design: SWDD-011 (pure schedule and view logic), SWDD-008 (widget), SWDD-006 and SWDD-002 (red-border attention cue, no sound). The rules, prompt template and definition of done are the same as for V1 above.
+
+| WP | Scope | Files | Design | Size | Model | Why this model | Status |
+|---|---|---|---|---|---|---|---|
+| R0 | Skeleton: `Widget::attention()` (default 0); `Due`/`Repeat`/`EntryError` types and stubs in `model.rs`; `schedule.rs` with `todo!()` stubs; SWDD-011 vectors as `#[ignore]`d tests; `mod.rs` patched only so it compiles | `src/widget/mod.rs`, `src/widgets/todos/` | SWDD-002, SWDD-011 | S | **Main session** | Contract change, must exist before the agents start | todo |
+| J | Due times, entry shortcuts, repeats, status, views | `src/widgets/todos/model.rs`, `src/widgets/todos/schedule.rs` | SWDD-011 | M | **Haiku** | Pure functions, each pinned by a table of exact vectors | todo |
+| K | Red border while `attention() > 0` | `src/app/mod.rs` | SWDD-006 | XS | **Haiku** | One style rule plus one test | todo |
+| L | Todos widget: grouped view, periods, notice, snooze, repeat, `J`/`K` limits, the updated V1 tests | `src/widgets/todos/mod.rs` | SWDD-008 | L | **Sonnet** | A state machine whose selection follows tasks through a re-sorted, grouped list; drawing; updating the existing tests to the new vectors | todo |
+| R-I | Integration: README (format, keys, periods), `scripts/smoke.py` checks, sweep for `todo!()`/`#[ignore]`, try the binary | whole crate | SWDD-001 | – | **Main session** | Review and integrate only | todo |
+
+**Split:** 2 packages on Haiku (J, K), 1 on Sonnet (L). If a Haiku package fails, re-run it once on Sonnet.
+
+| Wave | Packages (in parallel) | Starts when |
+|---|---|---|
+| R0 | Skeleton, committed on `dev` after the spec commit | The owner approves the specs |
+| R1 | J, K | R0 is committed |
+| R2 | L | J is merged (L uses the schedule functions) |
+| R3 | R-I | K and L are merged |
+
+**Format compatibility:** existing `todos.md` files read the same (`due:YYYY-MM-DD` is unchanged), but the todos format is still pre-1.0. The default period is the next 7 days, so the Todos title changes from `Todos (3/7)` to `Todos: 7 days (3/7)`; `scripts/smoke.py` is updated in R-I.

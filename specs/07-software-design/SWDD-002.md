@@ -7,6 +7,7 @@ satisfies:
   - "SWREQ-001"
   - "SWREQ-002"
   - "SWREQ-009"
+  - "SWREQ-017"
 ---
 
 # Widget contract
@@ -19,7 +20,7 @@ Already written: `src/widget/mod.rs`, `src/widget/registry.rs` and `src/data.rs`
 
 | Who | Does |
 |---|---|
-| Core | Draws the border and the `title()`, highlights the focused border, works out the inner area, shows "too small" when the inner area is below `min_size()`, and turns an `OptionsError` into a config error at the node's line |
+| Core | Draws the border and the `title()`, highlights the focused border, draws the border red while `attention()` is above 0 (SWDD-006), works out the inner area, shows "too small" when the inner area is below `min_size()`, and turns an `OptionsError` into a config error at the node's line |
 | Widget | Draws inside the inner area, shows its own errors there, reads and writes only its own files |
 
 **`InstanceId`** is the widget's index in depth-first layout order. It is what `SharedData` stores data under. It changes on reload, which is fine because `SharedData` is cleared then.
@@ -31,6 +32,8 @@ Already written: `src/widget/mod.rs`, `src/widget/registry.rs` and `src/data.rs`
 - In `draw`, the core passes `&Ctx`, so publishing while drawing is impossible.
 
 **`KeyOutcome`:** widgets return `NotUsed` for any key they don't bind, so global keys (q, ?, Esc, Ctrl-R) work. While `capturing_input()` is true, the widget gets every key except Ctrl-C and should return `Used`.
+
+**`attention()`:** optional, 0 by default. It returns how many things need the user now; the Todos widget returns its number of due timed todos. The core calls it on every draw, so it must be cheap. The core never makes a sound.
 
 **`Action::RunExternal`:** the core runs the program with the terminal handed over (SWDD-006), then calls `external_finished` on the same instance with the result.
 

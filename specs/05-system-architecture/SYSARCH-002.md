@@ -5,6 +5,7 @@ name: "Application core and event loop"
 description: "Application core and event loop"
 platform: "Rust binary (Linux, macOS)"
 satisfies:
+  - "SYSREQ-072"
   - "SYSREQ-002"
   - "SYSREQ-009"
   - "SYSREQ-016"
@@ -29,4 +30,5 @@ Owns the application state and runs a single-threaded event loop.
 - The app sleeps between events and never busy-polls, so it uses no CPU while idle.
 - Redrawing is skipped when an event changed nothing visible.
 - **Reload (Ctrl-R):** load the config again. If it is valid, rebuild the widget instances and the layout. Because widgets save every change to disk as soon as it happens (SYSARCH-009), rebuilding loses no data. Focus moves to the widget at the same position in the layout, if there still is one. If the config is invalid, keep the current widgets and show the error (SYSARCH-004).
+- **Attention:** when drawing, the core asks each widget how many things need the user now (SYSARCH-006) and draws the border of a widget above zero in red. It makes no sound.
 - Errors inside a widget are shown inside that widget. They never stop the loop.

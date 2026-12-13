@@ -5,6 +5,7 @@ name: "Runtime: terminal session and event loop"
 description: "Startup, event loop, drawing, reload, external programs and terminal restore"
 satisfies:
   - "SWREQ-011"
+  - "SWREQ-017"
 ---
 
 # Runtime: terminal session and event loop
@@ -52,7 +53,7 @@ loop:
 
 - **Terminal too small** (below `required_size`): clear the screen and show a centred `Terminal too small: WxH, need WxH`.
 - **Otherwise, for each placement:**
-    - Draw a `Block` with all borders and the title `widget.title()`. The focused widget's border is cyan and bold.
+    - Draw a `Block` with all borders and the title `widget.title()`. Border style: if `widget.attention() > 0`, red, plus bold when focused; otherwise cyan and bold when focused, plain when not. Nothing else signals attention: no bell, no sound.
     - Take `inner = block.inner(area)`. If `inner` is below `min_size`, show a centred `too small`; otherwise call `widget.draw(inner, buf, focused, &ctx)`.
 - **Banner:** if there are banner errors, the top row of the screen shows `Config error: <first error> (+N more) — Esc to dismiss` in white on red. While the banner is showing, the layout fills the screen below it (one row lower and one row shorter), so it never hides widget titles, and the required terminal height counts the banner row. Placements are recalculated when the banner appears or is dismissed.
 - **Help:** a centred popup (`Clear` underneath). It lists the global keys first (Tab/Shift-Tab, Alt+h/j/k/l, Ctrl-R, ?, q), then the focused widget's `key_help()`.
@@ -92,5 +93,6 @@ loop:
 - Reloading an invalid config keeps the layout and shows the banner; Esc dismisses it.
 - A terminal smaller than the required size shows the too-small notice.
 - `Args` vectors in `src/app/mod.rs`.
+- A fake widget with `attention() == 2` gets a red border, and a red bold border when focused; with `attention() == 0` the focused border is still cyan and bold.
 
 Use small fake widgets (implementing `Widget`) in the tests where real widgets are not needed.
