@@ -142,6 +142,12 @@ pub trait Widget {
     /// Called after an `Action::RunExternal` this widget asked for has finished.
     fn external_finished(&mut self, _result: ExternalResult, _ctx: &mut Ctx) {}
 
+    /// How many things need the user now (e.g. due timed todos). The core draws the border red
+    /// while this is above 0 (SWDD-006). Must be cheap: called on every draw. Never a sound.
+    fn attention(&self) -> usize {
+        0
+    }
+
     fn min_size(&self) -> MinSize;
 
     /// Widget-specific keys for the help overlay.
