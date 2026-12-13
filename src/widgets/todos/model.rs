@@ -20,16 +20,26 @@ pub struct Task {
 impl Task {
     /// A new open task; `due` is parsed from `text`.
     pub fn new(text: impl Into<String>) -> Self {
-        todo!("SWDD-008")
+        let text = text.into();
+        let due = parse_due(&text);
+        Self {
+            done: false,
+            text,
+            due,
+            raw: None,
+        }
     }
 
     pub fn set_done(&mut self, done: bool) {
-        todo!("SWDD-008")
+        self.done = done;
+        self.raw = None;
     }
 
     /// Replaces the text and re-parses `due`.
     pub fn set_text(&mut self, text: impl Into<String>) {
-        todo!("SWDD-008")
+        self.text = text.into();
+        self.due = parse_due(&self.text);
+        self.raw = None;
     }
 
     pub fn is_unchanged(&self) -> bool {
@@ -61,16 +71,91 @@ pub struct TodoFile {
 
 /// Never fails: anything that is not a task line is `Line::Other`.
 pub fn parse(text: &str) -> TodoFile {
-    todo!("SWDD-008")
+    let trailing_newline = text.is_empty() || text.ends_with('\n');
+    let newline = match text.find('\n') {
+        Some(i) if text[..i].ends_with('\r') => Newline::CrLf,
+        _ => Newline::Lf,
+    };
+    let mut pieces: Vec<&str> = text.split('\n').collect();
+    // `split` yields an empty last piece after a final `\n` (and for the empty text).
+    let last_terminated = pieces.len() > 1 || text.is_empty();
+    if last_terminated {
+        pieces.pop();
+    }
+    let count = pieces.len();
+    let lines = pieces
+        .into_iter()
+        .enumerate()
+        .map(|(i, piece)| {
+            // Only a `\r` before a real `\n` is part of the line ending.
+            let terminated = i + 1 < count || trailing_newline;
+            let line = if terminated {
+                piece.strip_suffix('\r').unwrap_or(piece)
+            } else {
+                piece
+            };
+            parse_line(line)
+        })
+        .collect();
+    TodoFile {
+        lines,
+        newline,
+        trailing_newline,
+    }
+}
+
+fn parse_line(line: &str) -> Line {
+    let rest = line.strip_prefix("- ").or_else(|| line.strip_prefix("* "));
+    if let Some(rest) = rest {
+        let done = if rest.starts_with("[ ] ") {
+            Some(false)
+        } else if rest.starts_with("[x] ") || rest.starts_with("[X] ") {
+            Some(true)
+        } else {
+            None
+        };
+        if let Some(done) = done {
+            let text = rest[4..].to_string();
+            let due = parse_due(&text);
+            return Line::Task(Task {
+                done,
+                text,
+                due,
+                raw: Some(line.to_string()),
+            });
+        }
+    }
+    Line::Other(line.to_string())
 }
 
 pub fn write(file: &TodoFile) -> String {
-    todo!("SWDD-008")
+    let nl = match file.newline {
+        Newline::Lf => "\n",
+        Newline::CrLf => "\r\n",
+    };
+    let rendered: Vec<String> = file
+        .lines
+        .iter()
+        .map(|line| match line {
+            Line::Other(s) => s.clone(),
+            Line::Task(t) => match &t.raw {
+                Some(raw) => raw.clone(),
+                None => format!("- [{}] {}", if t.done { 'x' } else { ' ' }, t.text),
+            },
+        })
+        .collect();
+    let mut out = rendered.join(nl);
+    if file.trailing_newline && !file.lines.is_empty() {
+        out.push_str(nl);
+    }
+    out
 }
 
 /// The first `due:YYYY-MM-DD` token (whitespace-separated) that is a real date.
 pub fn parse_due(text: &str) -> Option<NaiveDate> {
-    todo!("SWDD-008")
+    text.split_whitespace()
+        .filter_map(|tok| tok.strip_prefix("due:"))
+        .find_map(|rest| NaiveDate::parse_from_str(rest, "%Y-%m-%d").ok())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,7 +167,34 @@ pub struct DueError {
 /// For text typed by the user: replaces `due:today` / `due:tomorrow` with real dates and
 /// rejects any other `due:` token that is not a real `YYYY-MM-DD` date.
 pub fn expand_due_shortcuts(text: &str, today: NaiveDate) -> Result<String, DueError> {
-    todo!("SWDD-008")
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut rest = text;
+    while !rest.is_empty() {
+        let is_space = rest.starts_with(char::is_whitespace);
+        let end = rest.find(|c: char| c.is_whitespace() != is_space).unwrap_or(rest.len());
+        let (run, tail) = rest.split_at(end);
+        rest = tail;
+        match run.strip_prefix("due:") {
+            Some(value) if !is_space => {
+                let date = match value {
+                    "today" => Some(today),
+                    "tomorrow" => today.succ_opt(),
+                    other => NaiveDate::parse_from_str(other, "%Y-%m-%d").ok(),
+                };
+                match date {
+                    Some(d) if value == "today" || value == "tomorrow" => {
+                        out.push_str(&format!("due:{}", d.format("%Y-%m-%d")));
+                    }
+                    Some(_) => out.push_str(run),
+                    None => {
+                        return Err(DueError { token: run.to_string() });
+                    }
+                }
+            }
+            _ => out.push_str(run),
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -103,7 +215,6 @@ mod tests {
     const SAMPLE: &str = "# Work\n- [ ] Write spec due:2026-12-15\n- [x] Set up Rust project\n\n* [X] Caps\n  - [ ] indented\n- [ ]nospace\n-  [ ] two spaces\n";
 
     #[test]
-    #[ignore = "SWDD-008: not implemented"]
     fn parse_sample() {
         let f = parse(SAMPLE);
         assert_eq!(f.lines.len(), 8);
@@ -124,7 +235,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "SWDD-008: not implemented"]
     fn round_trips_byte_for_byte() {
         for s in [
             SAMPLE,
@@ -140,7 +250,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "SWDD-008: not implemented"]
     fn changed_tasks_are_canonical() {
         let mut f = parse("* [X] Caps\r\n");
         if let Line::Task(t) = &mut f.lines[0] {
@@ -151,7 +260,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "SWDD-008: not implemented"]
     fn new_task_parses_due() {
         let t = Task::new("Pay rent due:2026-12-01");
         assert_eq!((t.done, t.due, t.is_unchanged()), (false, Some(d(2026, 12, 1)), false));
@@ -161,7 +269,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "SWDD-008: not implemented"]
     fn due_parsing() {
         assert_eq!(parse_due("a due:2026-02-29"), None); // 2026 is not a leap year
         assert_eq!(parse_due("a due:2028-02-29"), Some(d(2028, 2, 29)));
@@ -172,7 +279,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "SWDD-008: not implemented"]
     fn due_shortcuts() {
         let today = d(2026, 12, 13);
         assert_eq!(
