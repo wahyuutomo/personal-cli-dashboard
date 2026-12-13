@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-A Rust terminal productivity dashboard for Linux and macOS (`specs/01-solution/SOL-001.md`). V1 is implemented: every work package in SWDD-001 is merged, and there is no `todo!()` left. Work happens on the `dev` branch; `main` takes merges from `dev`.
+A Rust terminal productivity dashboard for Linux and macOS (`specs/01-solution/SOL-001.md`). **v0.1.0** (V1 scope) is released as a git tag: the Todos, Calendar and Notes widgets plus the configurable layout. The next candidates are the widgets SOL-001 defers: reminders, schedules and a bullet journal. User-facing behaviour is documented in `README.md`.
 
 ## Commands
 
@@ -15,7 +15,10 @@ cargo test layout::tests::split_vectors      # one test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check                            # rustfmt.toml: max_width = 120
 cargo run -- --config /path/to/config.toml
+cargo build --release && python3 scripts/smoke.py   # 20 checks on the real binary in a pseudo-terminal
 ```
+
+`scripts/smoke.py` runs the release binary with throwaway XDG folders and `HOME`, so it never touches the real `~/.config` or `~/.local/share`. Extend it when adding user-visible behaviour. Always run it as well as `cargo test` before merging to `main`.
 
 ## Code structure and rules
 
@@ -35,6 +38,35 @@ Library crate (`src/lib.rs`) plus a thin `src/main.rs`. **SWDD-001 (`specs/07-so
 - **The core, not the widget,** draws each widget's border and title and handles the "too small" notice. `draw` receives the inner area.
 - **Pure logic is separated from I/O so it can be unit-tested:** layout, config parsing, the todo model, calendar dates, note-title checks and the editor command.
 - **New widget type:** add `src/widgets/<name>/mod.rs` with `construct`, plus one line in `Registry::builtin`.
+
+## Workflow (how the owner works on this repo)
+
+1. **Specs first.** A new feature starts in the Sara tree, top-down: use case → scenarios → SYSREQ → SYSARCH → SWREQ → SWDD. Technology choices get an ADR, created as `proposed`; the owner accepts it. Run `sara check --strict` after every spec change. Show the owner the spec before writing code.
+2. **Skeleton before parallel work.** For a feature large enough to split:
+    - write the shared types and traits plus `todo!()` stubs that compile;
+    - add the SWDD test vectors next to the code as `#[ignore]`d tests;
+    - list the work packages in `WORK_PACKAGES.md`.
+3. **Sub-agents, cheapest model that fits.**
+    - Use Haiku where the SWDD and test vectors pin the behaviour down (pure functions).
+    - Use Sonnet where judgement is needed (state machines, file system edge cases, terminal handling, integration).
+    - No package runs on Opus; the main session reviews and integrates.
+    - If a Haiku package fails, re-run it once on Sonnet. If Sonnet fails, fix the SWDD.
+    - Packages run in parallel waves. Each agent works in its own git worktree (`isolation: worktree`) and commits on its branch. Its instructions are short and point at files (the template is in `WORK_PACKAGES.md`).
+4. **Review and merge**, done by the main session. Check that:
+    - only the package's own files changed;
+    - no `todo!()` or `#[ignore]` is left;
+    - no expected test values were changed;
+    - there's no `unwrap` or `panic` outside the tests;
+    - `cargo test`, clippy and fmt pass.
+
+    Then cherry-pick the package onto `dev` as one commit, update the Status column in `WORK_PACKAGES.md`, and remove the merged worktrees and branches when the owner asks.
+5. **Git.**
+    - Work on `dev`, and fast-forward `main` from `dev` only when the owner asks.
+    - Keep code commits separate from spec and doc commits.
+    - Use conventional prefixes (`feat:`, `fix:`, `docs:`, `chore:`; `feat(wp-x):` for work packages).
+    - Releases are annotated semver tags (`v0.1.0` now). Bump `Cargo.toml`'s `version` in the same commit as a new tag. Stay on 0.x until the config format, the `todos.md` format and the key bindings are stable.
+    - There is no git remote yet.
+    - Commit, merge, tag or push only when the owner asks.
 
 ## Specs: Sara knowledge tree
 
