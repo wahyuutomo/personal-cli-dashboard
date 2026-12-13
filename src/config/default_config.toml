@@ -1,0 +1,26 @@
+# cli-dashboard configuration. Press Ctrl-R in the dashboard to reload after editing.
+#
+# The layout is a tree. A container has `direction` ("rows" or "columns") and `children`;
+# a widget has `widget` (its type) and optional `options`.
+# `size`: 20 (cells), "40%" (of the parent) or "1fr" (share of what is left; the default).
+
+[layout]
+direction = "columns"
+
+[[layout.children]]
+size = "40%"
+widget = "todos"
+
+[[layout.children]]
+size = "1fr"
+direction = "rows"
+
+  [[layout.children.children]]
+  size = 12
+  widget = "calendar"
+  [layout.children.children.options]
+  week_start = "monday"
+
+  [[layout.children.children]]
+  size = "1fr"
+  widget = "notes"

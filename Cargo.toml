@@ -1,0 +1,15 @@
+[package]
+name = "cli-dashboard"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+chrono = "0.4"
+ratatui = "0.30"
+serde = { version = "1", features = ["derive"] }
+shell-words = "1"
+signal-hook = "0.4"
+tempfile = "3"
+toml = "1"
+unicode-width = "0.2"
