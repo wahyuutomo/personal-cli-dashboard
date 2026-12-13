@@ -3,17 +3,26 @@
 //! The only module that uses crossterm (through ratatui's re-export, so versions match).
 
 use std::io;
+use std::process::Command;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
 use ratatui::Frame;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
+use ratatui::crossterm::cursor::{Hide, Show};
 use ratatui::crossterm::event as ct;
+use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode};
 
 use crate::event::{AppEvent, Key};
 use crate::widget::{ExternalCommand, ExternalResult};
+
+/// Longest single wait in `next_event`, so signal flags are noticed quickly.
+const MAX_POLL: Duration = Duration::from_millis(250);
 
 pub type Backend = CrosstermBackend<io::Stdout>;
 
@@ -28,28 +37,83 @@ impl Tui {
     /// Installs the panic hook and signal handlers, then enables raw mode, enters the alternate
     /// screen and hides the cursor. On failure, undoes whatever it already did.
     pub fn enter() -> io::Result<Self> {
-        todo!("SWDD-006")
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            restore();
+            previous(info);
+        }));
+
+        let terminate = Arc::new(AtomicBool::new(false));
+        for signal in [SIGTERM, SIGINT, SIGHUP] {
+            if let Err(e) = signal_hook::flag::register(signal, Arc::clone(&terminate)) {
+                restore();
+                return Err(e);
+            }
+        }
+
+        let setup = || -> io::Result<Terminal<Backend>> {
+            enable_raw_mode()?;
+            execute!(io::stdout(), EnterAlternateScreen, Hide)?;
+            Terminal::new(CrosstermBackend::new(io::stdout()))
+        };
+        match setup() {
+            Ok(terminal) => Ok(Self { terminal, terminate }),
+            Err(e) => {
+                restore();
+                Err(e)
+            }
+        }
     }
 
     pub fn draw(&mut self, render: impl FnOnce(&mut Frame)) -> io::Result<()> {
-        todo!("SWDD-006")
+        self.terminal.draw(render).map(|_| ())
     }
 
     /// Current terminal size (width, height).
     pub fn size(&self) -> io::Result<(u16, u16)> {
-        todo!("SWDD-006")
+        let size = self.terminal.size()?;
+        Ok((size.width, size.height))
     }
 
     /// Waits up to `timeout` for input. `Ok(None)` on timeout or for ignored events.
     /// Returns `AppEvent::Terminate` as soon as a termination signal has been seen.
     pub fn next_event(&mut self, timeout: Duration) -> io::Result<Option<AppEvent>> {
-        todo!("SWDD-006")
+        if self.terminate.load(Ordering::Relaxed) {
+            return Ok(Some(AppEvent::Terminate));
+        }
+        if !ct::poll(timeout.min(MAX_POLL))? {
+            return Ok(None);
+        }
+        Ok(match ct::read()? {
+            ct::Event::Key(key) => convert_key(key).map(AppEvent::Key),
+            ct::Event::Resize(width, height) => Some(AppEvent::Resize { width, height }),
+            _ => None,
+        })
     }
 
     /// Leaves the TUI, runs `cmd` with the real terminal, waits, re-enters, drops input that
     /// arrived meanwhile and forces a full redraw on the next `draw`.
     pub fn run_external(&mut self, cmd: &ExternalCommand) -> ExternalResult {
-        todo!("SWDD-006")
+        restore();
+        let status = Command::new(&cmd.program).args(&cmd.args).status();
+
+        // Best effort: if re-entering fails there is nothing useful left to do here.
+        let _ = enable_raw_mode();
+        let _ = execute!(io::stdout(), EnterAlternateScreen, Hide);
+        while matches!(ct::poll(Duration::ZERO), Ok(true)) {
+            if ct::read().is_err() {
+                break;
+            }
+        }
+        let _ = self.terminal.clear();
+
+        match status {
+            Ok(status) => ExternalResult::Exited {
+                success: status.success(),
+                code: status.code(),
+            },
+            Err(e) => ExternalResult::FailedToStart(e.to_string()),
+        }
     }
 }
 
@@ -62,7 +126,8 @@ impl Drop for Tui {
 /// Leaves raw mode and the alternate screen and shows the cursor. Idempotent; ignores errors;
 /// never panics. Safe to call from the panic hook.
 pub fn restore() {
-    todo!("SWDD-006")
+    let _ = disable_raw_mode();
+    let _ = execute!(io::stdout(), LeaveAlternateScreen, Show);
 }
 
 /// Converts a crossterm key event. `None` for release/repeat events and keys the app does not
