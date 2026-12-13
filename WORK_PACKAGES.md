@@ -8,10 +8,10 @@ Rule of thumb: use **Haiku** when the design spells out the behaviour and the te
 
 | WP | Scope | Files | Design | Size | Model | Why this model | Status |
 |---|---|---|---|---|---|---|---|
-| A | Paths & storage | `src/paths.rs`, `src/storage.rs` | SWDD-007 | S | **Haiku** | Short functions with exact rules and test cases. The one tricky part, safe-write order, is spelled out step by step | todo |
-| B | Config parsing | `src/config/` | SWDD-004 | M | **Sonnet** | Getting line numbers from toml spans, and collecting every error without stopping, needs knowledge of the toml crate and judgement | todo |
-| C | Layout engine | `src/layout.rs` | SWDD-003 | S | **Haiku** | A pure algorithm described step by step, with exact test cases | todo |
-| D | Input & UI components | `src/app/focus.rs`, `src/ui/`, `terminal::convert_key` | SWDD-005 | M | **Haiku** | Each function is small and fully specified. Text-input drawing is the only fiddly part, and it has a test | todo |
+| A | Paths & storage | `src/paths.rs`, `src/storage.rs` | SWDD-007 | S | **Haiku** | Short functions with exact rules and test cases. The one tricky part, safe-write order, is spelled out step by step | merged (b089a6a) |
+| B | Config parsing | `src/config/` | SWDD-004 | M | **Sonnet** | Getting line numbers from toml spans, and collecting every error without stopping, needs knowledge of the toml crate and judgement | merged (c26ba71) |
+| C | Layout engine | `src/layout.rs` | SWDD-003 | S | **Haiku** | A pure algorithm described step by step, with exact test cases | merged (f3a7127) |
+| D | Input & UI components | `src/app/focus.rs`, `src/ui/`, `terminal::convert_key` | SWDD-005 | M | **Haiku** | Each function is small and fully specified. Text-input drawing is the only fiddly part, and it has a test | merged (656271b) |
 | E | Todos widget | `src/widgets/todos/` | SWDD-008 | L | **Sonnet** | A modal state machine, saving and reloading, and keeping selections stable. The byte-exact file round trip is unforgiving | todo |
 | F | Calendar widget | `src/widgets/calendar/` | SWDD-009 | M | **Haiku** | The date logic is pure, with test cases. Drawing is a fixed grid with listed styles. The calendar stores no data | todo |
 | G | Notes widget | `src/widgets/notes/` | SWDD-010 | L | **Sonnet** | File system edge cases (renames that only change case, trash, partial UTF-8), the editor hand-off and the most UI states | todo |
