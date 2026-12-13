@@ -36,7 +36,7 @@ Library crate (`src/lib.rs`) plus a thin `src/main.rs`. **SWDD-001 (`specs/07-so
     - write files only with `storage::safe_write`;
     - detect outside changes by comparing `storage::stamp` on `tick`.
 - **The core, not the widget,** draws each widget's border and title and handles the "too small" notice. `draw` receives the inner area.
-- **Pure logic is separated from I/O so it can be unit-tested:** layout, config parsing, the todo model, calendar dates, note-title checks and the editor command.
+- **Pure logic is separated from I/O so it can be unit-tested:** layout, config parsing, the todo model and schedule (due times, repeats, views), calendar dates, note-title checks and the editor command.
 - **New widget type:** add `src/widgets/<name>/mod.rs` with `construct`, plus one line in `Registry::builtin`.
 
 ## Workflow (how the owner works on this repo)
@@ -95,7 +95,7 @@ Conventions (matching the owner's other Sara projects):
 - **Requirements:** SYSREQ/SWREQ also have a `specification` field with one "The system/software SHALL …" sentence, repeated in the body under `# <name>`.
 - **Use cases:** a description, then **Actors**, **Precondition** and **Postcondition**.
 - **Scenarios:** Given/When/Then bullet lists.
-- **ADR bodies:** **Decision:**, **Alternatives** and **Consequences**. ADR-001 to ADR-008 are `accepted` and cover ratatui + crossterm, XDG folders on macOS too, TOML, signal-hook, tempfile, chrono, polling instead of a file watcher, and the external editor for notes. To change one, write a new ADR with `supersedes:`. A new undecided technology choice is marked _(proposed)_ until its ADR is accepted.
+- **ADR bodies:** **Decision:**, **Alternatives** and **Consequences**. ADR-001 to ADR-005 and ADR-007 to ADR-008 are `accepted` and cover ratatui + crossterm, XDG folders on macOS too, TOML, signal-hook, tempfile, polling instead of a file watcher, and the external editor for notes. ADR-006 (chrono) is `superseded` by ADR-009 (chrono for dates and due times, accepted). To change one, write a new ADR with `supersedes:`. A new undecided technology choice is marked _(proposed)_ until its ADR is accepted.
 - Frontmatter fields the schema doesn't define are rejected unless they are listed in `allowed_custom_fields` in `sara.toml`.
 
 ## Architecture in brief
@@ -110,4 +110,4 @@ A single-process, single-threaded binary.
     5. The focused widget.
     6. Global keys (q, Ctrl-R, ?, Esc), only for keys the widget did not use.
 - **Config (SWDD-004):** a TOML layout tree with sizes `20` (cells), `"40%"` and `"1fr"`. An invalid config or reload never replaces the last valid one; errors go in a banner with `path:line`.
-- **V1 widgets:** Todos (a line-preserving Markdown checklist; publishes due dates as `DatedItem`s), Calendar (stores nothing; reads `DatedItem`s when it draws), and Notes (a folder of `.md` files, edited only in the external editor; deletes go to `.trash/`).
+- **Widgets:** Todos (a line-preserving Markdown checklist; tasks have no date, a deadline, or a due time that acts as a reminder; grouped period views; turns the widget border red while a reminder is due, with no sound; publishes dated items), Calendar (stores nothing; reads `DatedItem`s when it draws), and Notes (a folder of `.md` files, edited only in the external editor; deletes go to `.trash/`).
