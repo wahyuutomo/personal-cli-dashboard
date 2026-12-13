@@ -4,8 +4,10 @@
 //! calling each widget's constructor (SWDD-006) and reporting `OptionsError`s at the node's line.
 
 use std::fmt;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+
+use toml::de::{DeTable, DeValue};
 
 /// Written to the config path on first launch; also the fallback layout.
 pub const DEFAULT_CONFIG: &str = include_str!("default_config.toml");
@@ -24,7 +26,23 @@ pub enum SizeSpec {
 impl SizeSpec {
     /// Parses the string forms `"N%"` and `"Nfr"`. Whitespace is not allowed.
     pub fn parse_str(s: &str) -> Result<Self, String> {
-        todo!("SWDD-004")
+        let bad = || format!("invalid size {s:?}: expected a number of cells, \"N%\" (0..=100) or \"Nfr\" (N >= 1)");
+        let (digits, is_percent) = if let Some(d) = s.strip_suffix('%') {
+            (d, true)
+        } else if let Some(d) = s.strip_suffix("fr") {
+            (d, false)
+        } else {
+            return Err(bad());
+        };
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(bad());
+        }
+        let n: u16 = digits.parse().map_err(|_| bad())?;
+        match (is_percent, n) {
+            (true, 0..=100) => Ok(SizeSpec::Percent(n)),
+            (false, 1..) => Ok(SizeSpec::Fraction(n)),
+            _ => Err(bad()),
+        }
     }
 }
 
@@ -108,18 +126,277 @@ impl fmt::Display for ConfigError {
 /// Parses and checks config text. Collects every error it can rather than stopping at the
 /// first. `path` is only used in error messages. `known_types` comes from `Registry::names`.
 pub fn parse(text: &str, path: &Path, known_types: &[&str]) -> Result<Config, Vec<ConfigError>> {
-    todo!("SWDD-004")
+    let mut cx = Cx {
+        text,
+        path,
+        known_types,
+        errors: Vec::new(),
+    };
+    let spanned = match DeTable::parse(text) {
+        Ok(t) => t,
+        Err(e) => {
+            let line = e.span().map(|s| cx.line_at(s.start));
+            return Err(vec![ConfigError {
+                path: path.to_path_buf(),
+                line,
+                message: e.message().to_string(),
+            }]);
+        }
+    };
+    // The owned copy is only used to take `options` tables; the spanned tree is walked in parallel.
+    let owned: toml::Table = text.parse().unwrap_or_default();
+
+    let Some(layout) = spanned.get_ref().get("layout") else {
+        return Err(vec![ConfigError {
+            path: path.to_path_buf(),
+            line: None,
+            message: "missing [layout] table".to_string(),
+        }]);
+    };
+    let DeValue::Table(layout_table) = layout.get_ref() else {
+        cx.err(Some(layout.span().start), "`layout` must be a table");
+        return Err(cx.errors);
+    };
+    let empty = toml::Table::new();
+    let owned_layout = owned.get("layout").and_then(|v| v.as_table()).unwrap_or(&empty);
+    let node = cx.node(layout_table, owned_layout, cx.line_at(layout.span().start));
+    match node {
+        Some(layout) if cx.errors.is_empty() => Ok(Config { layout }),
+        _ => Err(cx.errors),
+    }
+}
+
+struct Cx<'a> {
+    text: &'a str,
+    path: &'a Path,
+    known_types: &'a [&'a str],
+    errors: Vec<ConfigError>,
+}
+
+impl Cx<'_> {
+    fn line_at(&self, offset: usize) -> usize {
+        let end = offset.min(self.text.len());
+        self.text.as_bytes()[..end].iter().filter(|&&b| b == b'\n').count() + 1
+    }
+
+    fn err(&mut self, offset: Option<usize>, message: impl Into<String>) {
+        let line = offset.map(|o| self.line_at(o));
+        self.errors.push(ConfigError {
+            path: self.path.to_path_buf(),
+            line,
+            message: message.into(),
+        });
+    }
+
+    fn err_at_line(&mut self, line: usize, message: impl Into<String>) {
+        self.errors.push(ConfigError {
+            path: self.path.to_path_buf(),
+            line: Some(line),
+            message: message.into(),
+        });
+    }
+
+    /// Checks one node. Returns `None` if it (or, for value errors, something inside) is invalid;
+    /// the errors are pushed to `self.errors`.
+    fn node(&mut self, table: &DeTable<'_>, owned: &toml::Table, line: usize) -> Option<Node> {
+        let mut size: Option<SizeSpec> = None;
+        let mut size_ok = true;
+        let mut widget: Option<String> = None;
+        let mut widget_ok = true;
+        let mut direction: Option<Direction> = None;
+        let mut direction_ok = true;
+        let mut has_widget = false;
+        let mut has_direction = false;
+        let mut options = None;
+        let mut children = None;
+
+        for (key, value) in table.iter() {
+            let koff = key.span().start;
+            let voff = value.span().start;
+            match key.get_ref().as_ref() {
+                "size" => match value.get_ref() {
+                    DeValue::Integer(i) => match i64::from_str_radix(i.as_str(), i.radix()) {
+                        Ok(n) if (0..=65535).contains(&n) => size = Some(SizeSpec::Cells(n as u16)),
+                        _ => {
+                            size_ok = false;
+                            self.err(Some(voff), "size in cells must be an integer from 0 to 65535");
+                        }
+                    },
+                    DeValue::String(s) => match SizeSpec::parse_str(s) {
+                        Ok(sz) => size = Some(sz),
+                        Err(m) => {
+                            size_ok = false;
+                            self.err(Some(voff), m);
+                        }
+                    },
+                    _ => {
+                        size_ok = false;
+                        self.err(Some(voff), "size must be an integer, \"N%\" or \"Nfr\"");
+                    }
+                },
+                "widget" => {
+                    has_widget = true;
+                    match value.get_ref() {
+                        DeValue::String(s) => {
+                            if self.known_types.contains(&s.as_ref()) {
+                                widget = Some(s.to_string());
+                            } else {
+                                widget_ok = false;
+                                let mut known: Vec<&str> = self.known_types.to_vec();
+                                known.sort_unstable();
+                                self.err(
+                                    Some(voff),
+                                    format!("unknown widget type \"{s}\" (known: {})", known.join(", ")),
+                                );
+                            }
+                        }
+                        _ => {
+                            widget_ok = false;
+                            self.err(Some(voff), "widget must be a string");
+                        }
+                    }
+                }
+                "options" => options = Some((value, voff)),
+                "direction" => {
+                    has_direction = true;
+                    match value.get_ref() {
+                        DeValue::String(s) if s.as_ref() == "rows" => direction = Some(Direction::Rows),
+                        DeValue::String(s) if s.as_ref() == "columns" => direction = Some(Direction::Columns),
+                        _ => {
+                            direction_ok = false;
+                            self.err(Some(voff), "direction must be \"rows\" or \"columns\"");
+                        }
+                    }
+                }
+                "children" => children = Some((value, voff)),
+                other => self.err(Some(koff), format!("unknown key \"{other}\"")),
+            }
+        }
+
+        let is_container = has_direction || children.is_some();
+        let mut structural = false;
+        if has_widget && is_container {
+            self.err_at_line(line, "a node is either a widget or a container, not both");
+            structural = true;
+        } else if !has_widget && !is_container {
+            self.err_at_line(line, "a node needs either `widget` or `direction` and `children`");
+            structural = true;
+        } else if is_container {
+            if options.is_some() {
+                self.err_at_line(line, "`options` is only allowed on a widget");
+                structural = true;
+            }
+            if !has_direction {
+                self.err_at_line(line, "a container needs `direction`");
+                structural = true;
+            }
+            if children.is_none() {
+                self.err_at_line(line, "a container needs `children` with at least one entry");
+                structural = true;
+            }
+        }
+
+        if structural {
+            return None;
+        }
+
+        let size = if size_ok {
+            size.unwrap_or(SizeSpec::Fraction(1))
+        } else {
+            SizeSpec::Fraction(1)
+        };
+
+        if has_widget {
+            let mut opts = toml::Table::new();
+            let mut options_ok = true;
+            if let Some((v, voff)) = options {
+                if matches!(v.get_ref(), DeValue::Table(_)) {
+                    if let Some(t) = owned.get("options").and_then(|v| v.as_table()) {
+                        opts = t.clone();
+                    }
+                } else {
+                    options_ok = false;
+                    self.err(Some(voff), "options must be a table");
+                }
+            }
+            return match widget {
+                Some(widget_type) if size_ok && widget_ok && options_ok => Some(Node::Widget {
+                    size,
+                    widget_type,
+                    options: opts,
+                    line,
+                }),
+                _ => None,
+            };
+        }
+
+        // Container: `children` is present here.
+        let (children_value, children_off) = children?;
+        let DeValue::Array(items) = children_value.get_ref() else {
+            self.err(Some(children_off), "children must be an array of tables");
+            return None;
+        };
+        if items.is_empty() {
+            self.err_at_line(line, "a container needs `children` with at least one entry");
+            return None;
+        }
+        let owned_children = owned.get("children").and_then(|v| v.as_array());
+        let empty = toml::Table::new();
+        let mut nodes = Vec::new();
+        let mut all_ok = true;
+        for (i, item) in items.iter().enumerate() {
+            let DeValue::Table(child) = item.get_ref() else {
+                self.err(Some(item.span().start), "each child must be a table");
+                all_ok = false;
+                continue;
+            };
+            let owned_child = owned_children
+                .and_then(|a| a.get(i))
+                .and_then(|v| v.as_table())
+                .unwrap_or(&empty);
+            match self.node(child, owned_child, self.line_at(item.span().start)) {
+                Some(n) => nodes.push(n),
+                None => all_ok = false,
+            }
+        }
+        match direction {
+            Some(direction) if all_ok && size_ok && direction_ok => Some(Node::Container {
+                size,
+                direction,
+                children: nodes,
+                line,
+            }),
+            _ => None,
+        }
+    }
 }
 
 /// Reads `path` and parses it.
 pub fn load(path: &Path, known_types: &[&str]) -> Result<Config, Vec<ConfigError>> {
-    todo!("SWDD-004")
+    match std::fs::read_to_string(path) {
+        Ok(text) => parse(&text, path, known_types),
+        Err(e) => Err(vec![ConfigError {
+            path: path.to_path_buf(),
+            line: None,
+            message: e.to_string(),
+        }]),
+    }
 }
 
 /// Writes `DEFAULT_CONFIG` to `path` (creating folders) if nothing exists there.
 /// Returns whether it wrote the file. Never overwrites.
 pub fn write_default_if_missing(path: &Path) -> io::Result<bool> {
-    todo!("SWDD-004")
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(path) {
+        Ok(mut f) => {
+            f.write_all(DEFAULT_CONFIG.as_bytes())?;
+            Ok(true)
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 /// The built-in default config, parsed.
@@ -143,7 +420,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "SWDD-004: not implemented"]
     fn size_strings() {
         assert_eq!(SizeSpec::parse_str("40%"), Ok(SizeSpec::Percent(40)));
         assert_eq!(SizeSpec::parse_str("0%"), Ok(SizeSpec::Percent(0)));
@@ -156,7 +432,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "SWDD-004: not implemented"]
     fn default_config_shape() {
         let c = default_config();
         let types: Vec<_> = c
@@ -185,21 +460,18 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "SWDD-004: not implemented"]
     fn missing_size_defaults_to_1fr() {
         let c = p("[layout]\ndirection = \"rows\"\n[[layout.children]]\nwidget = \"todos\"\n").unwrap();
         assert_eq!(c.layout.widgets()[0].size(), SizeSpec::Fraction(1));
     }
 
     #[test]
-    #[ignore = "SWDD-004: not implemented"]
     fn root_may_be_a_single_widget() {
         let c = p("[layout]\nwidget = \"notes\"\n").unwrap();
         assert!(matches!(c.layout, Node::Widget { .. }));
     }
 
     #[test]
-    #[ignore = "SWDD-004: not implemented"]
     fn unknown_widget_type_reports_line() {
         let errs = p("[layout]\ndirection = \"rows\"\n[[layout.children]]\nwidget = \"weather\"\n").unwrap_err();
         assert_eq!(errs.len(), 1);
@@ -209,14 +481,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "SWDD-004: not implemented"]
     fn syntax_error_reports_line() {
         let errs = p("[layout]\ndirection = \"rows\"\n[[layout.children]\n").unwrap_err();
         assert_eq!(errs[0].line, Some(3));
     }
 
     #[test]
-    #[ignore = "SWDD-004: not implemented"]
     fn structural_errors_are_all_collected() {
         let text = "\
 [layout]
@@ -244,14 +514,12 @@ direction = \"rows\"
     }
 
     #[test]
-    #[ignore = "SWDD-004: not implemented"]
     fn missing_layout_is_an_error() {
         assert!(p("").is_err());
         assert!(p("[other]\nx = 1\n").is_err());
     }
 
     #[test]
-    #[ignore = "SWDD-004: not implemented"]
     fn write_default_never_overwrites() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a/b/config.toml");
@@ -260,5 +528,57 @@ direction = \"rows\"
         std::fs::write(&path, "mine").unwrap();
         assert!(!write_default_if_missing(&path).unwrap());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine");
+    }
+
+    #[test]
+    fn options_on_container_rejected() {
+        let errs =
+            p("[layout]\ndirection = \"rows\"\n[layout.options]\nx = 1\n[[layout.children]]\nwidget = \"todos\"\n")
+                .unwrap_err();
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert_eq!(errs[0].line, Some(1));
+    }
+
+    #[test]
+    fn unknown_key_rejected() {
+        let errs = p("[layout]\nwidget = \"todos\"\ncolour = \"red\"\n").unwrap_err();
+        assert_eq!(errs.len(), 1);
+        assert_eq!(errs[0].line, Some(3));
+        assert!(errs[0].message.contains("colour"));
+    }
+
+    #[test]
+    fn three_level_nesting_parses() {
+        let text = "\
+[layout]
+direction = \"columns\"
+[[layout.children]]
+direction = \"rows\"
+size = \"30%\"
+[[layout.children.children]]
+direction = \"columns\"
+[[layout.children.children.children]]
+widget = \"todos\"
+[[layout.children.children.children]]
+widget = \"notes\"
+size = 20
+[[layout.children.children]]
+widget = \"calendar\"
+options = { week_start = \"sunday\" }
+";
+        let c = p(text).unwrap();
+        let w = c.layout.widgets();
+        assert_eq!(w.len(), 3);
+        assert_eq!(w[1].size(), SizeSpec::Cells(20));
+        assert_eq!(w[1].line(), 10);
+        let Node::Widget { options, .. } = w[2] else { panic!() };
+        assert_eq!(options.get("week_start").and_then(|v| v.as_str()), Some("sunday"));
+    }
+
+    #[test]
+    fn load_missing_file_reports_io_error() {
+        let errs = load(Path::new("/nonexistent/dir/c.toml"), KNOWN).unwrap_err();
+        assert_eq!(errs.len(), 1);
+        assert_eq!(errs[0].line, None);
     }
 }
