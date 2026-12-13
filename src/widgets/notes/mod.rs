@@ -577,7 +577,7 @@ impl Widget for NotesWidget {
         self.sync_preview(true);
     }
 
-    fn draw(&mut self, area: Rect, buf: &mut Buffer, focused: bool, ctx: &Ctx) {
+    fn draw(&mut self, area: Rect, buf: &mut Buffer, focused: bool, _ctx: &Ctx) {
         if area.width == 0 || area.height == 0 {
             return;
         }
@@ -705,12 +705,12 @@ impl Widget for NotesWidget {
         self.mode.is_some()
     }
 
-    fn tick(&mut self, ctx: &mut Ctx) {
+    fn tick(&mut self, _ctx: &mut Ctx) {
         self.scan();
         self.sync_preview(false);
     }
 
-    fn external_finished(&mut self, result: ExternalResult, ctx: &mut Ctx) {
+    fn external_finished(&mut self, result: ExternalResult, _ctx: &mut Ctx) {
         self.scan();
         if let Some(p) = self.pending_edit.take() {
             self.show_path(&p);

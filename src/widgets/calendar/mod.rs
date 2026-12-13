@@ -265,7 +265,7 @@ impl Widget for CalendarWidget {
         }
     }
 
-    fn handle_key(&mut self, key: Key, ctx: &mut Ctx) -> KeyOutcome {
+    fn handle_key(&mut self, key: Key, _ctx: &mut Ctx) -> KeyOutcome {
         let Some(nav) = Self::nav_for(key) else {
             return match key.code {
                 KeyCode::Char('t') if !key.mods.ctrl && !key.mods.alt => {

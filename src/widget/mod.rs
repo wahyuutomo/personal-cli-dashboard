@@ -137,10 +137,10 @@ pub trait Widget {
     }
 
     /// Called every second: check files for outside changes, notice date changes.
-    fn tick(&mut self, ctx: &mut Ctx) {}
+    fn tick(&mut self, _ctx: &mut Ctx) {}
 
     /// Called after an `Action::RunExternal` this widget asked for has finished.
-    fn external_finished(&mut self, result: ExternalResult, ctx: &mut Ctx) {}
+    fn external_finished(&mut self, _result: ExternalResult, _ctx: &mut Ctx) {}
 
     fn min_size(&self) -> MinSize;
 

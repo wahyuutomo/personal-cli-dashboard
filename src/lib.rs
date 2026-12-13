@@ -4,9 +4,6 @@
 //! spec items and says which work package owns it. Types marked "contract" are shared between
 //! work packages: change them only together with SWDD-002 and every caller.
 
-// Skeleton crate: most bodies are `todo!()`. Remove these allows once the work packages land.
-#![allow(dead_code, unused_variables, unused_imports)]
-
 pub mod app;
 pub mod config;
 pub mod data;

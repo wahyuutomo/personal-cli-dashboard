@@ -161,7 +161,6 @@ dependencies = [
  "anyhow",
  "chrono",
  "ratatui",
- "serde",
  "shell-words",
  "signal-hook 0.4.6",
  "tempfile",
