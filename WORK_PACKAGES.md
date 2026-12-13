@@ -69,9 +69,9 @@ Reminders are todos with a due time, not a separate widget. Design: SWDD-011 (pu
 
 | WP | Scope | Files | Design | Size | Model | Why this model | Status |
 |---|---|---|---|---|---|---|---|
-| R0 | Skeleton: `Widget::attention()` (default 0); `Due`/`Repeat`/`EntryError` types and stubs in `model.rs`; `schedule.rs` with `todo!()` stubs; SWDD-011 vectors as `#[ignore]`d tests; `mod.rs` patched only so it compiles | `src/widget/mod.rs`, `src/widgets/todos/` | SWDD-002, SWDD-011 | S | **Main session** | Contract change, must exist before the agents start | todo |
-| J | Due times, entry shortcuts, repeats, status, views | `src/widgets/todos/model.rs`, `src/widgets/todos/schedule.rs` | SWDD-011 | M | **Haiku** | Pure functions, each pinned by a table of exact vectors | todo |
-| K | Red border while `attention() > 0` | `src/app/mod.rs` | SWDD-006 | XS | **Haiku** | One style rule plus one test | todo |
+| R0 | Skeleton: `Widget::attention()` (default 0); `Due`/`Repeat`/`EntryError` types and stubs in `model.rs`; `schedule.rs` with `todo!()` stubs; SWDD-011 vectors as `#[ignore]`d tests; `mod.rs` patched only so it compiles | `src/widget/mod.rs`, `src/widgets/todos/` | SWDD-002, SWDD-011 | S | **Main session** | Contract change, must exist before the agents start | done (6d1c8f1) |
+| J | Due times, entry shortcuts, repeats, status, views | `src/widgets/todos/model.rs`, `src/widgets/todos/schedule.rs` | SWDD-011 | M | **Haiku** | Pure functions, each pinned by a table of exact vectors | merged (ac13a3b) |
+| K | Red border while `attention() > 0` | `src/app/mod.rs` | SWDD-006 | XS | **Haiku** | One style rule plus one test | merged (e4a5417) |
 | L | Todos widget: grouped view, periods, notice, snooze, repeat, `J`/`K` limits, the updated V1 tests | `src/widgets/todos/mod.rs` | SWDD-008 | L | **Sonnet** | A state machine whose selection follows tasks through a re-sorted, grouped list; drawing; updating the existing tests to the new vectors | todo |
 | R-I | Integration: README (format, keys, periods), `scripts/smoke.py` checks, sweep for `todo!()`/`#[ignore]`, try the binary | whole crate | SWDD-001 | – | **Main session** | Review and integrate only | todo |
 
