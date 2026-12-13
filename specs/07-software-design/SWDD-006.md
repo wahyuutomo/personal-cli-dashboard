@@ -54,7 +54,7 @@ loop:
 - **Otherwise, for each placement:**
     - Draw a `Block` with all borders and the title `widget.title()`. The focused widget's border is cyan and bold.
     - Take `inner = block.inner(area)`. If `inner` is below `min_size`, show a centred `too small`; otherwise call `widget.draw(inner, buf, focused, &ctx)`.
-- **Banner:** if there are banner errors, the top row of the screen shows `Config error: <first error> (+N more) — Esc to dismiss` in white on red.
+- **Banner:** if there are banner errors, the top row of the screen shows `Config error: <first error> (+N more) — Esc to dismiss` in white on red. While the banner is showing, the layout fills the screen below it (one row lower and one row shorter), so it never hides widget titles, and the required terminal height counts the banner row. Placements are recalculated when the banner appears or is dismissed.
 - **Help:** a centred popup (`Clear` underneath). It lists the global keys first (Tab/Shift-Tab, Alt+h/j/k/l, Ctrl-R, ?, q), then the focused widget's `key_help()`.
 
 ## Reload (Ctrl-R)
