@@ -2,7 +2,7 @@
 
 A productivity dashboard for your terminal, written in Rust. It shows your todos, calendar and notes on one keyboard-driven screen, built from **replaceable widgets** whose layout and sizes you set in a config file.
 
-> **Status: V1 implemented, not yet released.** Todos, calendar and notes all work, along with the configurable layout. See [`WORK_PACKAGES.md`](WORK_PACKAGES.md) for how it was built.
+> **Status: v0.1.0, the first working version.** Todos, calendar and notes all work, along with the configurable layout. The config and file formats may still change before 1.0. See [`WORK_PACKAGES.md`](WORK_PACKAGES.md) for how it was built.
 
 ## Features (V1)
 
@@ -64,18 +64,116 @@ Widget options:
 
 Data lives in `$XDG_DATA_HOME/cli-dashboard/`, or `~/.local/share/cli-dashboard/` when that variable isn't set.
 
-## Keys
+### Rearranging widgets
+
+Edit the config, save it, and press **`Ctrl-R`** in the dashboard to reload. There's no need to restart.
+
+The layout is a tree:
+- **A container** has a `direction` (`"rows"` stacks its children top to bottom; `"columns"` puts them side by side) and `children`.
+- **A widget** has `widget = "todos"`, `"calendar"` or `"notes"`, and optional `options`.
+- **Every child** has a `size`:
+    - `20`: exactly 20 cells;
+    - `"40%"`: 40% of its parent;
+    - `"1fr"`: a share of what is left. This is the default; `"2fr"` gets twice as much as `"1fr"`.
+
+For example, notes on the left, with todos above the calendar on the right:
+
+```toml
+[layout]
+direction = "columns"
+
+[[layout.children]]
+size = "50%"
+widget = "notes"
+
+[[layout.children]]
+direction = "rows"
+
+  [[layout.children.children]]
+  widget = "todos"
+
+  [[layout.children.children]]
+  size = 12
+  widget = "calendar"
+  [layout.children.children.options]
+  week_start = "sunday"
+```
+
+The same widget type can appear more than once, e.g. two notes widgets with different `dir` options.
+
+If the config has a mistake, a red banner at the top shows the file, line and problem. The dashboard keeps your last working layout (or the default one) until you fix it. Press `Esc` to dismiss the banner.
+
+## Usage
+
+### Moving between panels
 
 | Key | Action |
 |---|---|
-| `Tab` / `Shift-Tab` | Next / previous widget |
-| `Alt-h/j/k/l`, `Alt-arrows` | Move focus left / down / up / right |
-| `?` | Help: all keys for the focused widget |
-| `Ctrl-R` | Reload config |
+| `Tab` / `Shift-Tab` | Next / previous widget, in layout order |
+| `Alt-h/j/k/l` or `Alt-←↓↑→` | Jump to the nearest widget left / down / up / right |
+| `?` | Help: the global keys plus the focused widget's own keys |
+| `Ctrl-R` | Reload the config |
 | `Esc` | Dismiss the config error banner |
 | `q` / `Ctrl-C` | Quit |
 
-Each widget's own keys are shown in the help overlay (`?`).
+The focused widget has a cyan border.
+
+On macOS, `Alt` keys only work if your terminal sends Option as Meta:
+- **iTerm2:** Profiles → Keys → Left Option key → *Esc+*
+- **Terminal.app:** Profiles → Keyboard → *Use Option as Meta key*
+
+`Tab` and `Shift-Tab` always work.
+
+While you're typing (a new todo, a note title, a filter), every key goes into the text box, so `Tab` and `q` don't move or quit. Press `Enter` or `Esc` to finish typing first. `Ctrl-C` always quits.
+
+### Todos
+
+| Key | Action |
+|---|---|
+| `j` / `k` (or `↓` / `↑`), `g` / `G` | Move selection; first / last |
+| `a` | Add a todo below the selection |
+| `e` / `Enter` | Edit the selected todo |
+| `Space` / `x` | Mark done / not done |
+| `d`, then `y` | Delete |
+| `J` / `K` | Move the todo down / up |
+| `h` | Hide / show done todos |
+
+Add a due date anywhere in the text with `due:2026-12-20`, `due:today` or `due:tomorrow`. Dated todos show up on the calendar. Todos are stored as a Markdown checklist in `~/.local/share/cli-dashboard/todos.md`, which you can also edit by hand.
+
+### Calendar
+
+| Key | Action |
+|---|---|
+| `h` / `l` (or `←` / `→`) | Previous / next day |
+| `k` / `j` (or `↑` / `↓`) | Previous / next week |
+| `[` / `]` | Previous / next month |
+| `{` / `}` | Previous / next year |
+| `t` | Back to today |
+
+Days with todos due are underlined, and shown in red if any are overdue. The todos due on the selected day are listed under the month.
+
+### Making notes
+
+| Key | Action |
+|---|---|
+| `n` | New note: type a title, press `Enter`, and it opens in your editor |
+| `Enter` / `e` | Edit the selected note in your editor |
+| `j` / `k` (or `↓` / `↑`) | Move through the list |
+| `Ctrl-D` / `Ctrl-U` | Scroll the preview |
+| `r` | Rename |
+| `d`, then `y` | Delete. The note moves to `.trash/` and is not gone for good |
+| `/` | Filter by title. `Esc` clears the filter |
+
+The editor is `$VISUAL`, else `$EDITOR`, else `vi`. The dashboard steps aside while you edit and comes back when you quit the editor. GUI editors must be told to wait, e.g. `export VISUAL="code --wait"`; otherwise the dashboard comes back before you've finished editing.
+
+Notes are plain `.md` files in `~/.local/share/cli-dashboard/notes/`. To use a folder you already have, set the notes widget's `dir` option:
+
+```toml
+  [layout.children.children.options]
+  dir = "~/Documents/notes"
+```
+
+Files added or changed outside the dashboard show up within a couple of seconds.
 
 ## Project layout
 
