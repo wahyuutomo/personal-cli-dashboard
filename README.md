@@ -6,14 +6,14 @@ A productivity dashboard for your terminal, written in Rust. It shows your todos
 
 ## Features (V1)
 
-- **Todos:** add, edit, complete, reorder and delete tasks. Optional due dates (`due:2026-12-20`, `due:today`, `due:tomorrow`), with overdue tasks in red and tasks due today in yellow. Stored as a plain Markdown checklist.
+- **Todos and reminders:** add, edit, complete, reorder and delete tasks. A task can have a due date (a deadline) or a due time (a reminder), and can repeat. View today, the next 7 or 30 days, or everything, grouped by day or week; overdue tasks stay on top, unscheduled ones below, done ones at the bottom. Reminders that come due turn red, are marked `!`, and turn the widget's border red (no sound). Stored as a plain Markdown checklist.
 - **Calendar:** a month view that marks days with todos due, plus an agenda for the selected day.
 - **Notes:** browse and preview a folder of Markdown notes, and edit them in your own `$EDITOR`. Deleted notes go to `.trash/`.
 - **Your layout:** nest rows and columns, and size each widget in cells, percent or fractions. Reload with `Ctrl-R` without restarting.
 - **Local and plain:** no network, no accounts. Your data stays in plain files you can edit, back up or version yourself. Edits made outside the dashboard show up within about a second.
 - Runs in Linux and macOS terminals.
 
-Reminders, schedules and a bullet journal are planned as later widgets.
+Schedules and a bullet journal are planned as later widgets.
 
 ## Building
 
@@ -57,6 +57,8 @@ Widget options:
 |---|---|---|
 | `todos` | `file`: path to the todos file | `<data dir>/todos.md` |
 | | `show_completed` | `true` |
+| | `period`: `"today"`, `"7d"`, `"30d"` or `"all"` | `"7d"` |
+| | `snooze_minutes`: 1–1440 | `10` |
 | `calendar` | `week_start`: `"monday"` or `"sunday"` | `"monday"` |
 | | `show_agenda` | `true` |
 | `notes` | `dir`: notes folder | `<data dir>/notes` |
@@ -133,12 +135,23 @@ While you're typing (a new todo, a note title, a filter), every key goes into th
 | `j` / `k` (or `↓` / `↑`), `g` / `G` | Move selection; first / last |
 | `a` | Add a todo below the selection |
 | `e` / `Enter` | Edit the selected todo |
-| `Space` / `x` | Mark done / not done |
+| `Space` / `x` | Mark done / not done (a repeating todo moves to its next date instead) |
 | `d`, then `y` | Delete |
-| `J` / `K` | Move the todo down / up |
+| `J` / `K` | Move an unscheduled todo down / up (scheduled ones are sorted by date) |
 | `h` | Hide / show done todos |
+| `p` | Next period: 7 days → 30 days → all → today |
+| `z` | Snooze a due reminder by `snooze_minutes` |
 
-Add a due date anywhere in the text with `due:2026-12-20`, `due:today` or `due:tomorrow`. Dated todos show up on the calendar. Todos are stored as a Markdown checklist in `~/.local/share/cli-dashboard/todos.md`, which you can also edit by hand.
+Add a due date or time anywhere in the text:
+
+| You type | Saved as | Meaning |
+|---|---|---|
+| `due:2026-12-20`, `due:today`, `due:tomorrow`, `due:+3d` | `due:2026-12-20` | deadline |
+| `due:tomorrow@9:30`, `due:2026-12-24@18:00` | `due:2026-12-14T09:30` | reminder at that time |
+| `due:18:00` | today, or tomorrow if 18:00 has passed | reminder |
+| `due:+15m`, `due:+2h` | now plus that much | reminder |
+
+Add `every:day`, `every:weekday`, `every:week`, `every:month` or `every:year` to a dated todo to make it repeat. Scheduled todos show up on the calendar, reminders with their time. Todos are stored as a Markdown checklist in `~/.local/share/cli-dashboard/todos.md`, which you can also edit by hand.
 
 ### Calendar
 

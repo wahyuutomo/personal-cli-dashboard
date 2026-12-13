@@ -15,7 +15,7 @@ cargo test layout::tests::split_vectors      # one test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check                            # rustfmt.toml: max_width = 120
 cargo run -- --config /path/to/config.toml
-cargo build --release && python3 scripts/smoke.py   # 20 checks on the real binary in a pseudo-terminal
+cargo build --release && python3 scripts/smoke.py   # 25 checks on the real binary in a pseudo-terminal
 ```
 
 `scripts/smoke.py` runs the release binary with throwaway XDG folders and `HOME`, so it never touches the real `~/.config` or `~/.local/share`. Extend it when adding user-visible behaviour. Always run it as well as `cargo test` before merging to `main`.
