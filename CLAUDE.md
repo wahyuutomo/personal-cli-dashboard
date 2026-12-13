@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-A Rust terminal productivity dashboard for Linux and macOS (`specs/01-solution/SOL-001.md`). **v0.1.0** (V1 scope) is released as a git tag: the Todos, Calendar and Notes widgets plus the configurable layout. The next candidates are the widgets SOL-001 defers: reminders, schedules and a bullet journal. User-facing behaviour is documented in `README.md`.
+A Rust terminal productivity dashboard for Linux and macOS (`specs/01-solution/SOL-001.md`). **v0.2.0** is the latest release tag: the Todos, Calendar and Notes widgets plus the configurable layout (v0.1.0), and reminders built into Todos as due times, with period views, snooze, repeats and a red-border attention cue (v0.2.0, UC-005, SWDD-011). The next candidates are the widgets SOL-001 defers: schedules and a bullet journal. User-facing behaviour is documented in `README.md`.
 
 ## Commands
 
@@ -64,7 +64,7 @@ Library crate (`src/lib.rs`) plus a thin `src/main.rs`. **SWDD-001 (`specs/07-so
     - Work on `dev`, and fast-forward `main` from `dev` only when the owner asks.
     - Keep code commits separate from spec and doc commits.
     - Use conventional prefixes (`feat:`, `fix:`, `docs:`, `chore:`; `feat(wp-x):` for work packages).
-    - Releases are annotated semver tags (`v0.1.0` now). Bump `Cargo.toml`'s `version` in the same commit as a new tag. Stay on 0.x until the config format, the `todos.md` format and the key bindings are stable.
+    - Releases are annotated semver tags (`v0.2.0` now). Bump `Cargo.toml`'s `version` in the same commit as a new tag. Stay on 0.x until the config format, the `todos.md` format and the key bindings are stable.
     - There is no git remote yet.
     - Commit, merge, tag or push only when the owner asks.
 
