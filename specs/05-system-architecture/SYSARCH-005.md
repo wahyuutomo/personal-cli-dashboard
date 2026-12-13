@@ -21,7 +21,7 @@ Turns the layout tree from the config into one screen rectangle per widget.
     1. Fixed sizes (`20`) take their cells first.
     2. Percentages (`"40%"`) take their share of the container.
     3. Fractions (`"1fr"`, `"2fr"`) split what is left in proportion.
-    4. Rounding leftovers go to the last child, so the children always fill the container exactly.
+    4. Rounding leftovers go to the last fraction child, or to the last child if there is none, so the children always fill the container exactly.
     5. If fixed sizes and percentages add up to more than the container, they are shrunk in proportion.
 - A pure function with no terminal access, so every sizing rule can be unit-tested.
 - **Recalculated** on every resize and on reload.
