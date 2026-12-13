@@ -351,10 +351,12 @@ impl App {
             let i = p.instance.0;
             let focused = i == self.focus;
             let widget = &mut self.widgets[i];
-            let border = if focused {
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
-            } else {
-                Style::default()
+            let attention = widget.attention() > 0;
+            let border = match (attention, focused) {
+                (true, true) => Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+                (true, false) => Style::default().fg(Color::Red),
+                (false, true) => Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                (false, false) => Style::default(),
             };
             let block = Block::default()
                 .borders(Borders::ALL)
@@ -529,6 +531,7 @@ mod tests {
     struct Fake {
         title: &'static str,
         capturing: bool,
+        attention: usize,
     }
 
     static HELP: &[KeyHelp] = &[KeyHelp {
@@ -568,6 +571,9 @@ mod tests {
         fn capturing_input(&self) -> bool {
             self.capturing
         }
+        fn attention(&self) -> usize {
+            self.attention
+        }
         fn tick(&mut self, _ctx: &mut Ctx) {
             log(format!("tick {}", self.title));
         }
@@ -589,11 +595,19 @@ mod tests {
         Box::new(Fake {
             title,
             capturing: false,
+            attention: 0,
         })
     }
 
     fn todos(_: &toml::Table) -> Result<Box<dyn Widget>, crate::widget::OptionsError> {
         Ok(fake("Todos"))
+    }
+    fn urgent_todos(_: &toml::Table) -> Result<Box<dyn Widget>, crate::widget::OptionsError> {
+        Ok(Box::new(Fake {
+            title: "Todos",
+            capturing: false,
+            attention: 2,
+        }))
     }
     fn calendar(t: &toml::Table) -> Result<Box<dyn Widget>, crate::widget::OptionsError> {
         if t.contains_key("bad") {
@@ -684,6 +698,33 @@ mod tests {
         assert_eq!(focused.fg, Color::Cyan);
         assert!(focused.modifier.contains(Modifier::BOLD));
         let other = &buf[(40, 0)];
+        assert_ne!(other.fg, Color::Cyan);
+    }
+
+    #[test]
+    fn attention_widget_gets_red_border() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = Env {
+            home: dir.path().to_path_buf(),
+            xdg_config_home: None,
+            xdg_data_home: None,
+        };
+        let mut r = Registry::empty();
+        r.register("todos", urgent_todos);
+        r.register("calendar", calendar);
+        r.register("notes", notes);
+        let config = dir.path().join("cfg").join("config.toml");
+        let mut app = App::new(r, config, env, dir.path().join("data"), (100, 30), now());
+        let mut term = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        term.draw(|fr| app.render(fr, now())).unwrap();
+        let buf = term.backend().buffer();
+        // Todos is focused and needs attention: red and bold.
+        let focused = &buf[(0, 0)];
+        assert_eq!(focused.fg, Color::Red);
+        assert!(focused.modifier.contains(Modifier::BOLD));
+        // Calendar is idle, so its border is not red.
+        let other = &buf[(40, 0)];
+        assert_ne!(other.fg, Color::Red);
         assert_ne!(other.fg, Color::Cyan);
     }
 
